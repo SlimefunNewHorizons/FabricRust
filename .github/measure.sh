@@ -3,6 +3,7 @@
 # Usage: measure.sh <loader> <minecraft version> <mod jar> [worlds] [memory] [idle] [features]
 # Expects headlessmc.jar and run/ as mc-runtime-test leaves them: with its test mod and a small world.
 set -eu
+trap 'kill $(jobs -p) 2> /dev/null' EXIT # after an error a game would keep this step open forever
 loader=$1 mc=$2 jar=$3
 shift 3
 mkdir -p test
@@ -57,7 +58,7 @@ open() { # <without|with> <seconds> <name>
 	sleep "$2"
 	pid=$(jcmd -l | grep -viE 'jcmd|headlessmc' | cut -d' ' -f1 | head -1)
 	echo "$3: cpu $(ps -o cputimes= -p "$pid") s, process $(($(ps -o rss= -p "$pid") / 1024)) MB, $(grep -o 'Time elapsed: .*' "$3.log" || true)"
-	jcmd "$pid" GC.heap_info | grep -m1 'heap  '
+	jcmd "$pid" GC.heap_info | sed -n 2p
 }
 
 # Loads the world with every optimization on, with all of them off, and with one off at a time.
@@ -108,7 +109,7 @@ idle() {
 		open $name 90 "idle-$name"
 		for minute in 1 2 3 4 5; do
 			sleep 60
-			echo "  +$minute min: process $(($(ps -o rss= -p "$pid") / 1024)) MB, $(jcmd "$pid" GC.heap_info | grep -om1 'total.*')"
+			echo "  +$minute min: process $(($(ps -o rss= -p "$pid") / 1024)) MB, $(jcmd "$pid" GC.heap_info | sed -n 2p)"
 		done
 		close "idle-$name"
 	done
