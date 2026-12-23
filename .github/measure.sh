@@ -125,6 +125,7 @@ idle() {
 		tail -n "+$((start + 1))" "idle-$name.gc.txt" | awk -v cpu=$(($(ps -o cputimes= -p "$pid") - cpu)) '/Pause/ {
 			ms = $NF + 0; count++; total += ms; if (ms > longest) longest = ms
 		} END { printf "  in these 5 min: cpu %d s, %d pauses, %.0f ms in total, longest %.0f ms\n", cpu, count, total, longest }'
+		echo "  $(jcmd "$pid" System.trim_native_heap | tail -1)"
 		close "idle-$name"
 	done
 }
