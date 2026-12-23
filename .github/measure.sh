@@ -3,7 +3,7 @@
 # Usage: measure.sh <loader> <minecraft version> <mod jar> [worlds] [memory] [idle] [features]
 # Expects headlessmc.jar and run/ as mc-runtime-test leaves them: with its test mod and a small world.
 set -eu
-trap 'kill $(jobs -p) 2> /dev/null' EXIT # after an error a game would keep this step open forever
+trap 'kill $(jobs -p) 2> /dev/null || true' EXIT # after an error a game would keep this step open forever
 loader=$1 mc=$2 jar=$3
 shift 3
 mkdir -p test
