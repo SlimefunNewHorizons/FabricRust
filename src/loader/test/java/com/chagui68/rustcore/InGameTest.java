@@ -95,6 +95,8 @@ class InGameTest {
 		CommandDispatcher<CommandSourceStack> dispatcher = new CommandDispatcher<>();
 		RustCore.register(dispatcher);
 		StringBuilder answer = new StringBuilder();
+		// The game itself asks with a source that has neither a server nor permissions.
+		assertFalse(dispatcher.getRoot().getChild(Platform.ID).canUse(sender(answer)));
 		CommandNode<CommandSourceStack> command = dispatcher.getRoot().getChild(Platform.ID).getChild(name);
 		command.getCommand().run(new CommandContextBuilder<>(dispatcher, sender(answer), command, 0).build(name));
 		String expected = Map.of("status", "lazy-data-fixer: on", "memory", "Rust library: ", "diagnostics", "Minecraft ").get(name);
@@ -111,12 +113,18 @@ class InGameTest {
 		for (Constructor<?> constructor : CommandSourceStack.class.getConstructors()) {
 			try {
 				return (CommandSourceStack) constructor.newInstance(Stream.of(constructor.getParameterTypes())
-						.map(type -> type == CommandSource.class ? chat : type == int.class ? (Object) 4 : null).toArray());
+						.map(type -> type == CommandSource.class ? chat : type == int.class ? (Object) 0
+								: type.getSimpleName().equals("PermissionSet") ? noPermissions(type) : null).toArray());
 			} catch (InvocationTargetException e) {
 				// This one needs a player.
 			}
 		}
 		throw new AssertionError("every constructor needs a player");
+	}
+
+	/** The type exists since Minecraft 1.21.11. Older versions use a number. */
+	private static Object noPermissions(Class<?> type) {
+		return Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (self, method, arguments) -> false);
 	}
 
 	@Test

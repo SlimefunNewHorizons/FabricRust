@@ -1,0 +1,48 @@
+# Where the numbers in README.md come from. Runs by hand only.
+name: Measure
+
+on:
+  workflow_dispatch:
+    inputs:
+      mc:
+        description: Minecraft version, 1.20.1 or newer
+        default: 26.1.2
+      java:
+        description: Java version
+        default: '25'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  memory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the jars of the last good build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list -w Build -b main -s success -L 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" -n fabricrust-mc${{ inputs.mc }}
+          mv fabricrust-*.jar mod.jar
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java }}
+      - name: Create a world
+        uses: headlesshq/mc-runtime-test@5.1.0
+        with:
+          mc: ${{ inputs.mc }}
+          java: ${{ inputs.java }}
+          modloader: fabric
+          mc-runtime-test: fabric
+      - run: bash .github/measure.sh fabric ${{ inputs.mc }} mod.jar | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: measure-${{ inputs.mc }}
+          path: |
+            *.txt
+            *.log

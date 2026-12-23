@@ -24,9 +24,10 @@ public final class RustCore {
 	}
 
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
-		// Like vanilla's /seed: free to use in your own world, operators only on a server.
+		// Like vanilla's /seed: free to use in your own world, operators only on a server. Newer versions also ask
+		// with a source that has no server, to tell the client which commands are restricted.
 		LiteralArgumentBuilder<CommandSourceStack> root = LiteralArgumentBuilder.<CommandSourceStack>literal(Platform.ID)
-				.requires(source -> !source.getServer().isDedicatedServer() || Chat.isOperator(source));
+				.requires(source -> Chat.isOperator(source) || source.getServer() != null && !source.getServer().isDedicatedServer());
 		add(root, "status", RustCore::status);
 		add(root, "memory", RustCore::memory);
 		add(root, "diagnostics", RustCore::diagnostics);

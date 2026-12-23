@@ -3,7 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md']
+    paths-ignore: ['**.md', '.github/measure.sh', '.github/workflows/measure.yml']
   pull_request:
   workflow_dispatch:
 
@@ -48,35 +48,9 @@ jobs:
           path: natives
           if-no-files-found: error
 
-  build:
-    name: Mod for every Minecraft version
+  mod:
+    name: Minecraft ${{ matrix.mc }}
     needs: natives
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: |
-            17
-            21
-            25
-      - uses: gradle/actions/setup-gradle@v6
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: natives-*
-          path: natives
-          merge-multiple: true
-      - run: ./gradlew build --continue
-      - uses: actions/upload-artifact@v7
-        with:
-          name: jars
-          path: versions/*/build/libs/*.jar
-          if-no-files-found: error
-
-  game:
-    name: Play Minecraft ${{ matrix.mc }}
-    needs: build
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -90,17 +64,36 @@ jobs:
           - { mc: 26.1.2, java: 25 }
           - { mc: 26.3, java: 25 }
     steps:
+      - uses: actions/checkout@v7
+      # Gradle itself runs on the last one.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: |
+            ${{ matrix.java }}
+            25
+      - uses: gradle/actions/setup-gradle@v6
       - uses: actions/download-artifact@v8
         with:
-          name: jars
-          path: jars
-      - run: mkdir -p run/mods && find jars -name '*-mc${{ matrix.mc }}-*.jar' ! -name '*-sources.jar' -exec cp {} run/mods/ \;
+          pattern: natives-*
+          path: natives
+          merge-multiple: true
+      - run: ./gradlew -Pmc=${{ matrix.mc }} build
+      - run: mkdir -p run/mods && cp versions/${{ matrix.mc }}/build/libs/fabricrust-mc${{ matrix.mc }}-*[0-9].jar run/mods/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fabricrust-mc${{ matrix.mc }}
+          path: run/mods/fabricrust-*.jar
+          if-no-files-found: error
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: ${{ matrix.java }}
+      - name: Save a thread dump if the game hangs
+        run: (sleep 240; for pid in $(pgrep java); do jstack "$pid"; done > run/threads.txt 2>&1) &
       # Starts the real client, creates a world, waits for its chunks and quits.
       - uses: headlesshq/mc-runtime-test@5.1.0
+        timeout-minutes: 8
         with:
           mc: ${{ matrix.mc }}
           java: ${{ matrix.java }}
@@ -115,3 +108,4 @@ jobs:
           path: |
             run/logs
             run/crash-reports
+            run/threads.txt
