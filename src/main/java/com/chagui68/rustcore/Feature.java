@@ -29,7 +29,7 @@ public enum Feature {
 			false, List.of("ProtoChunkMixin")),
 	SMALL_BUFFERS("Reserve memory for building chunks when it is needed, not 27 MB per thread in advance.",
 			false, List.of("client.BufferBuilderMixin")),
-	SHARED_JARS("Keep one copy of a JAR inside a mod JAR in memory instead of two.",
+	SLIM_LOADER("Free what Forge keeps in memory twice or empty: JARs, their indexes and event lists.",
 			false, List.of()),
 	EXPIRE_STRUCTURES("Forget structure templates that nothing has used for five minutes.",
 			false, List.of("StructureTemplateManagerMixin", "StructureTemplateMixin")),
@@ -51,7 +51,7 @@ public enum Feature {
 				: !Platform.isClient() && mixins.stream().allMatch(name -> name.startsWith("client.")) && !mixins.isEmpty() ? "client only"
 				: needsNative && !Native.ACTIVE ? "needs the Rust library"
 				: name().equals("SHRINK_HEAP") && !Heap.isG1() ? "not needed without G1"
-				: name().equals("SHARED_JARS") && !Platform.NESTED_JARS_IN_MEMORY ? "not needed on this loader"
+				: name().equals("SLIM_LOADER") && !Platform.LOADER_KEEPS_COPIES ? "not needed on this loader"
 				: List.of(coveredBy).stream().filter(Platform::hasMod).findFirst().map(id -> "left to " + id).orElse(null);
 	}
 

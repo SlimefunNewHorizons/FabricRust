@@ -90,7 +90,10 @@ jobs:
           java-version: |
             ${{ matrix.java }}
             25
+      # Loom's files would fill the 10 GB that GitHub has for the caches, and push out the macOS library.
       - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-disabled: true
       - uses: actions/download-artifact@v8
         with:
           pattern: natives-*

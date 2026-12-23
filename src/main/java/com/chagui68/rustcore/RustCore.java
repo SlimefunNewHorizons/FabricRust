@@ -19,22 +19,29 @@ public final class RustCore {
 		if (Feature.SHRINK_HEAP.on()) {
 			Heap.letItShrink();
 		}
-		if (Feature.SHARED_JARS.on()) {
-			new Thread(RustCore::shareJars, "Nested JARs").start();
-		}
+		slimLoader();
 		Platform.LOG.info("{} of {} optimizations on, Rust library {}", Stream.of(Feature.values()).filter(Feature::on).count(),
 				Feature.values().length, Native.ACTIVE ? "loaded" : "not loaded");
 	}
 
-	private static void shareJars() {
-		try {
-			Platform.LOG.info("Freed {} of copies of nested JARs", size(NestedJars.shareCopies()));
-		} catch (Throwable e) {
-			Platform.LOG.warn("Nested JARs stay in memory twice", e);
+	/** Helps the game to start with less memory, and runs again for every world, when all mods have loaded. */
+	private static void slimLoader() {
+		if (Feature.SLIM_LOADER.on()) {
+			new Thread(() -> {
+				try {
+					long freed = OpenJars.shareCopies() + EventLists.pack();
+					if (freed > 0) {
+						Platform.LOG.info("Freed {} that Forge kept twice or empty", size(freed));
+					}
+				} catch (Throwable e) {
+					Platform.LOG.warn("Forge keeps some of its memory twice or empty", e);
+				}
+			}, "Slim loader").start();
 		}
 	}
 
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
+		slimLoader();
 		// Like vanilla's /seed: free to use in your own world, operators only on a server. Newer versions also ask
 		// with a source that has no server, to tell the client which commands are restricted.
 		LiteralArgumentBuilder<CommandSourceStack> root = LiteralArgumentBuilder.<CommandSourceStack>literal(Platform.ID)

@@ -13,7 +13,7 @@ public final class Platform {
 	public static final Logger LOG = LoggerFactory.getLogger(NAME);
 
 	/** Fabric unpacks JARs inside mod JARs to disk. */
-	static final boolean NESTED_JARS_IN_MEMORY = false;
+	static final boolean LOADER_KEEPS_COPIES = false;
 
 	private Platform() {
 	}
