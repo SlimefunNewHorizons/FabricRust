@@ -1,0 +1,167 @@
+# Publicacion a Modrinth de FabricRust (mod de Fabric, un jar por version de Minecraft).
+# Es el workflow de los demas repos de Slimefun: New Horizons, adaptado a este mod.
+#
+# QUE HACE
+#   - Compila con build.yml, que tambien pasa las pruebas y juega cada version de Minecraft.
+#   - Publica como "release" cada jar que Modrinth aun no tenga. Para sacar una version nueva basta
+#     con subir `version` en gradle.properties y hacer push a main. Mientras el numero no cambie,
+#     no se sube nada: Modrinth ya tiene esos jars.
+#   - Usa el README.md del repo como descripcion del proyecto en Modrinth.
+#   - Al final envia el proyecto a revision, salvo que la variable MODRINTH_DRAFT valga "true".
+#
+# SEGURIDAD -- POR QUE NO SE DISPARA EN PULL REQUESTS
+#   El MODRINTH_TOKEN es un secreto de la organizacion. Un workflow que corre en `pull_request`
+#   desde un fork puede ser modificado por quien abre el PR y filtrar el token. Por eso la
+#   publicacion solo corre en `push` a main y en disparo manual (`workflow_dispatch`).
+#
+# PARA PROBAR SIN PUBLICAR
+#   Actions -> este workflow -> Run workflow -> dry_run = true.
+
+name: Publicar en Modrinth
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'gradle.properties'
+      - 'README.md'
+      - '.github/workflows/modrinth-publish.yml'
+      - '.github/scripts/**'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Compilar y preparar todo pero NO publicar en Modrinth'
+        type: boolean
+        default: true
+      changelog:
+        description: 'Novedades de la version (opcional)'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: modrinth-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PROYECTO: fabricrust
+  NOMBRE: FabricRust
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Decide que versiones de Minecraft le faltan a Modrinth.
+  # ---------------------------------------------------------------------------
+  decidir:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.evaluar.outputs.version }}
+      faltan: ${{ steps.evaluar.outputs.faltan }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: evaluar
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          VER="$(sed -n 's/^version=//p' gradle.properties | tr -d '[:space:]')"
+          if [ -z "$VER" ]; then echo "::error::No hay version en gradle.properties"; exit 1; fi
+
+          # Se compara con lo que YA esta en Modrinth, no con el commit anterior.
+          CODIGO="$(curl -sS -o /tmp/versiones.json -w '%{http_code}' \
+                    -H "Authorization: $MODRINTH_TOKEN" -H 'User-Agent: SlimefunNewHorizons/publicador' \
+                    "https://api.modrinth.com/v2/project/$PROYECTO/version")"
+          case "$CODIGO" in
+            200) ;;
+            404) echo '[]' > /tmp/versiones.json ;; # el proyecto se crea mas abajo
+            *) echo "::error::Modrinth respondio HTTP $CODIGO al listar las versiones de $PROYECTO"; exit 1 ;;
+          esac
+
+          FALTAN="$(ls versions | sort -V | jq -Rnc --arg v "$VER" --slurpfile hay /tmp/versiones.json \
+                    '[inputs | select($v + "+mc" + . | IN($hay[0][].version_number) | not)]')"
+          echo "version=$VER"   >> "$GITHUB_OUTPUT"
+          echo "faltan=$FALTAN" >> "$GITHUB_OUTPUT"
+          echo "$NOMBRE $VER, por publicar en Modrinth: $FALTAN" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Sin el token: aqui corre codigo de terceros (Gradle y el juego).
+  compilar:
+    needs: decidir
+    if: ${{ needs.decidir.outputs.faltan != '[]' }}
+    uses: ./.github/workflows/build.yml
+
+  # ---------------------------------------------------------------------------
+  # Mantiene la ficha del proyecto en cada push. Si no existe, lo crea como borrador.
+  # ---------------------------------------------------------------------------
+  ficha:
+    needs: [decidir, compilar]
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    outputs:
+      project_id: ${{ steps.cfg.outputs.project_id }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Actualizar la ficha del proyecto en Modrinth
+        id: cfg
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_ORG: drakescraft
+          PROJECT_SLUG: ${{ env.PROYECTO }}
+          PROJECT_NAME: ${{ env.NOMBRE }}
+          PROJECT_SUMMARY: Lowers memory use with a native Rust core and a Java fallback. For clients and servers, and only one side needs it.
+        run: node .github/scripts/modrinth-ensure-project.mjs
+
+  publicar:
+    needs: [decidir, compilar, ficha]
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1 # en orden, para que la mas nueva quede la primera en Modrinth
+      matrix:
+        mc: ${{ fromJSON(needs.decidir.outputs.faltan) }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: fabricrust-mc${{ matrix.mc }}
+
+      - name: Localizar el jar
+        id: jar
+        # Falla si no hay un jar con esa version en el nombre: no se publica un binario equivocado.
+        run: |
+          set -euo pipefail
+          RUTA="$(ls "$PROYECTO-mc${{ matrix.mc }}-${{ needs.decidir.outputs.version }}.jar")"
+          ls -l "$RUTA"
+          echo "ruta=$RUTA" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar en Modrinth
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        uses: Kir-Antipov/mc-publish@v3.3
+        with:
+          modrinth-id: ${{ needs.ficha.outputs.project_id }}
+          modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
+          files: ${{ steps.jar.outputs.ruta }}
+          version: ${{ needs.decidir.outputs.version }}+mc${{ matrix.mc }}
+          name: ${{ env.NOMBRE }} ${{ needs.decidir.outputs.version }} (Minecraft ${{ matrix.mc }})
+          version-type: release
+          loaders: fabric
+          game-versions: ${{ matrix.mc }}
+          environment: client? | server? # basta con tenerlo en un lado
+          changelog: ${{ inputs.changelog || format('{0} {1} for Minecraft {2}.', env.NOMBRE, needs.decidir.outputs.version, matrix.mc) }}
+          modrinth-featured: false
+
+  revision:
+    needs: [decidir, compilar, ficha, publicar]
+    if: ${{ !cancelled() && !failure() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Enviar el proyecto a revision de Modrinth
+        # Despues de publicar: Modrinth rechaza un proyecto en revision que no tenga versiones.
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          MODRINTH_PROJECT_ID: ${{ needs.ficha.outputs.project_id }}
+          MODRINTH_DRAFT: ${{ vars.MODRINTH_DRAFT }}
+        run: node .github/scripts/modrinth-submit-review.mjs
