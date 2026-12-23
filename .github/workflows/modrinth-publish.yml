@@ -96,7 +96,8 @@ jobs:
   # ---------------------------------------------------------------------------
   ficha:
     needs: [decidir, compilar]
-    if: ${{ !cancelled() && !failure() }}
+    # "skipped" es que no hay jars nuevos. Una compilacion fallida o cancelada detiene todo lo demas.
+    if: ${{ !cancelled() && needs.decidir.result == 'success' && contains('success skipped', needs.compilar.result) }}
     runs-on: ubuntu-latest
     outputs:
       project_id: ${{ steps.cfg.outputs.project_id }}
@@ -152,8 +153,8 @@ jobs:
           modrinth-featured: false
 
   revision:
-    needs: [decidir, compilar, ficha, publicar]
-    if: ${{ !cancelled() && !failure() && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+    needs: [ficha, publicar]
+    if: ${{ !cancelled() && needs.ficha.result == 'success' && contains('success skipped', needs.publicar.result) && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
