@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the same game without and with the mod, in turns, and prints what both cost.
-# Usage: measure.sh <loader> <minecraft version> <mod jar> [worlds] [memory] [idle]
+# Usage: measure.sh <loader> <minecraft version> <mod jar> [worlds] [memory] [idle] [features]
 # Expects headlessmc.jar and run/ as mc-runtime-test leaves them: with its test mod and a small world.
 set -eu
 loader=$1 mc=$2 jar=$3
@@ -11,8 +11,11 @@ mv run/saves/* world
 sed -i '/^renderDistance:/d; /^simulationDistance:/d' run/options.txt
 printf 'renderDistance:12\nsimulationDistance:8\n' >> run/options.txt
 # The game writes this line when it saves the options. Without it, it converts them like very old ones.
-grep '^version:' run/options.txt ||
-	echo "version:$(unzip -p ~/.minecraft/versions/$mc/$mc.jar version.json | jq .world_version)" | tee -a run/options.txt
+python3 -c "
+import gzip, struct
+level = gzip.open('world/level.dat').read()
+print('version:%d' % struct.unpack_from('>i', level, level.index(b'DataVersion') + 11))
+" | tee -a run/options.txt
 
 launch() { # <name> <options for headlessmc>...
 	local name=$1
@@ -55,6 +58,25 @@ open() { # <without|with> <seconds> <name>
 	pid=$(jcmd -l | grep -viE 'jcmd|headlessmc' | cut -d' ' -f1 | head -1)
 	echo "$3: cpu $(ps -o cputimes= -p "$pid") s, process $(($(ps -o rss= -p "$pid") / 1024)) MB, $(grep -o 'Time elapsed: .*' "$3.log" || true)"
 	jcmd "$pid" GC.heap_info | grep -m1 'heap  '
+}
+
+# Loads the world with every optimization on, with all of them off, and with one off at a time.
+features() {
+	local config=run/config/fabricrust.properties off key keys
+	open with 60 warmup
+	kill "$pid"
+	wait || true
+	keys=$(grep -oE '^[a-z-]+=' $config | tr -d = | grep -v '^native$')
+	for round in 1 2; do
+		for off in nothing everything $keys; do
+			for key in $keys; do
+				if [ $off = $key ] || [ $off = everything ]; then echo "$key=false"; fi
+			done > $config
+			open with 60 "off-$off-$round"
+			kill "$pid"
+			wait || true
+		done
+	done
 }
 
 close() { # <name>
