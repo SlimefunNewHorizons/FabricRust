@@ -148,14 +148,24 @@ class InGameTest {
 				assertFalse(hasArray(each));
 				assertFalse(each.isEmpty(), "vanilla would stop saving this layer");
 				assertEquals(level, each.get(3, 5, 7));
-				assertArrayEquals(bytes, each.getData());
-				assertFalse(hasArray(each), "saving must not unpack the layer");
+				assertArrayEquals(bytes, each.copy().getData());
+				assertFalse(hasArray(each), "sending a copy must not unpack the layer");
 			}
 			layer.set(2, 0, 0, 4);
 			bytes[1] = (byte) (level << 4 | 4);
 			assertEquals(4, layer.get(2, 0, 0));
 			assertArrayEquals(bytes, layer.getData());
 			assertArrayEquals(bytes, layer.copy().getData());
+		}
+	}
+
+	/** The light engine of 1.18 and 1.19 lights whole sections this way. */
+	@Test
+	void lightWrittenIntoTheArrayStays() {
+		for (DataLayer layer : List.of(new DataLayer(), new DataLayer(new byte[2048]), new DataLayer(new byte[2048]).copy())) {
+			Arrays.fill(layer.getData(), (byte) -1);
+			assertEquals(15, layer.get(3, 5, 7));
+			assertEquals(15, layer.copy().get(3, 5, 7));
 		}
 	}
 

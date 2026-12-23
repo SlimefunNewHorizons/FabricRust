@@ -32,13 +32,6 @@ abstract class DataLayerMixin {
 		}
 	}
 
-	@Unique
-	private byte[] rustcore$unpack() {
-		byte[] bytes = new byte[2048];
-		Arrays.fill(bytes, rustcore$pair);
-		return bytes;
-	}
-
 	@ModifyConstant(method = "get(I)I", constant = @Constant(intValue = 0))
 	private int rustcore$level(int dark) {
 		return rustcore$pair & 15;
@@ -46,24 +39,31 @@ abstract class DataLayerMixin {
 
 	@Inject(method = "set(II)V", at = @At("HEAD"))
 	private void rustcore$unpackToChange(CallbackInfo ci) {
-		if (data == null) {
-			data = rustcore$unpack();
-		}
+		rustcore$unpack();
 	}
 
-	/** Whoever asks for the bytes only wants to save or send them, so the layer itself stays packed. */
-	@Inject(method = "getData", at = @At("HEAD"), cancellable = true)
-	private void rustcore$unpackCopy(CallbackInfoReturnable<byte[]> cir) {
-		if (data == null) {
-			cir.setReturnValue(rustcore$unpack());
+	/** The light engine writes into this array, so it has to be the layer's own one. */
+	@Inject(method = "getData", at = @At("HEAD"))
+	private void rustcore$unpackToShare(CallbackInfoReturnable<byte[]> cir) {
+		rustcore$unpack();
+	}
+
+	@Unique
+	private void rustcore$unpack() {
+		if (data == null && rustcore$pair != 0) {
+			byte[] bytes = new byte[2048];
+			Arrays.fill(bytes, rustcore$pair);
+			data = bytes;
 		}
 	}
 
 	@Inject(method = "copy", at = @At("RETURN"))
 	private void rustcore$copy(CallbackInfoReturnable<DataLayer> cir) {
-		DataLayerMixin copy = (DataLayerMixin) (Object) cir.getReturnValue();
-		copy.rustcore$pair = rustcore$pair;
-		copy.rustcore$packed |= rustcore$packed && data == null;
+		if (data == null) {
+			DataLayerMixin copy = (DataLayerMixin) (Object) cir.getReturnValue();
+			copy.rustcore$pair = rustcore$pair;
+			copy.rustcore$packed = rustcore$packed;
+		}
 	}
 
 	/** Vanilla does not save empty layers, and after loading it guesses their light from the section above. */

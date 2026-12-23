@@ -7,10 +7,10 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+/** Vanilla can keep a layer as one number too, but never does it for layers that come from the disk or the server. */
 @Mixin(DataLayer.class)
 abstract class DataLayerMixin {
 	@Shadow
@@ -29,32 +29,11 @@ abstract class DataLayerMixin {
 		}
 	}
 
-	@Unique
-	private byte[] rustcore$unpack() {
-		byte[] bytes = new byte[2048];
-		Arrays.fill(bytes, (byte) (defaultValue * 17));
-		return bytes;
-	}
-
-	@Redirect(method = "set(II)V", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/chunk/DataLayer;getData()[B"))
-	private byte[] rustcore$unpackToChange(DataLayer self) {
-		if (data == null) {
-			data = rustcore$unpack();
-		}
-		return data;
-	}
-
-	/** Whoever asks for the bytes only wants to save or send them, so the layer itself stays packed. */
-	@Inject(method = "getData", at = @At("HEAD"), cancellable = true)
-	private void rustcore$unpackCopy(CallbackInfoReturnable<byte[]> cir) {
-		if (data == null) {
-			cir.setReturnValue(rustcore$unpack());
-		}
-	}
-
 	@Inject(method = "copy", at = @At("RETURN"))
 	private void rustcore$copy(CallbackInfoReturnable<DataLayer> cir) {
-		((DataLayerMixin) (Object) cir.getReturnValue()).rustcore$packed |= rustcore$packed && data == null;
+		if (data == null) {
+			((DataLayerMixin) (Object) cir.getReturnValue()).rustcore$packed = rustcore$packed;
+		}
 	}
 
 	@Inject(method = "fill", at = @At("HEAD"))
