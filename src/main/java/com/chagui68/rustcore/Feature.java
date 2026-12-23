@@ -42,6 +42,7 @@ public enum Feature {
 				: !mixins.stream().allMatch(MixinPlugin::exists) ? "not needed on this Minecraft version"
 				: !Platform.isClient() && mixins.stream().allMatch(name -> name.startsWith("client.")) && !mixins.isEmpty() ? "client only"
 				: needsNative && !Native.ACTIVE ? "needs the Rust library"
+				: name().equals("SHRINK_HEAP") && !Heap.isG1() ? "not needed without G1"
 				: List.of(coveredBy).stream().filter(Platform::hasMod).findFirst().map(id -> "left to " + id).orElse(null);
 	}
 

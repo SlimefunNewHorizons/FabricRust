@@ -1,9 +1,13 @@
-# Where the numbers in README.md come from. Runs by hand only.
+# Where the numbers in the README.md of FabricRust and PureForgeRust come from. Runs by hand only.
 name: Measure
 
 on:
   workflow_dispatch:
     inputs:
+      loader:
+        description: Mod loader, forge measures PureForgeRust
+        type: choice
+        options: [fabric, forge]
       mc:
         description: Minecraft version
         default: 26.1.2
@@ -27,9 +31,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          run=$(gh run list -w Build -b main -s success -L 1 --json databaseId --jq '.[0].databaseId')
-          gh run download "$run" -n fabricrust-mc${{ inputs.mc }}
-          mv fabricrust-*.jar mod.jar
+          repo=${{ github.repository_owner }}/${{ inputs.loader == 'forge' && 'PureForgeRust' || 'FabricRust' }}
+          run=$(gh run list -R $repo -w Build -b main -s success -L 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" -R $repo -p '*rust-mc${{ inputs.mc }}'
+          mv *rust-mc*/*.jar mod.jar
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -39,14 +44,14 @@ jobs:
         with:
           mc: ${{ inputs.mc }}
           java: ${{ inputs.java }}
-          modloader: fabric
-          mc-runtime-test: fabric
-      - run: bash .github/measure.sh fabric ${{ inputs.mc }} mod.jar ${{ inputs.what }} | tee -a "$GITHUB_STEP_SUMMARY"
+          modloader: ${{ inputs.loader }}
+          mc-runtime-test: ${{ inputs.loader == 'forge' && 'lexforge' || 'fabric' }}
+      - run: bash .github/measure.sh ${{ inputs.loader }} ${{ inputs.mc }} mod.jar ${{ inputs.what }} | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash # stops on errors in front of the pipe too
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: measure-${{ inputs.mc }}
+          name: measure-${{ inputs.loader }}-${{ inputs.mc }}
           path: |
             *.txt
             *.log
