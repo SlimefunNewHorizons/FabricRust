@@ -5,7 +5,7 @@ mod zlib;
 use jni::EnvUnowned;
 use jni::errors::{Result, ThrowRuntimeExAndDefault};
 use jni::objects::{JByteArray, JClass};
-use jni::sys::{jboolean, jint, jlong};
+use jni::sys::{jint, jlong};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use table::Table;
@@ -114,37 +114,4 @@ pub extern "system" fn Java_com_chagui68_rustcore_Native_tableDump<'l>(
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_chagui68_rustcore_Native_tableFree(_env: EnvUnowned, _class: JClass, table: jlong) {
     drop(unsafe { Box::from_raw(table as *mut Table) });
-}
-
-/// Packs `len` bytes at `address`. The caller keeps ownership of that memory.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_chagui68_rustcore_Native_pixelsPack(
-    _env: EnvUnowned,
-    _class: JClass,
-    address: jlong,
-    len: jint,
-) -> jlong {
-    // SAFETY: Java passes a live NativeImage buffer and its exact size.
-    let raw = unsafe { std::slice::from_raw_parts(address as *const u8, len as usize) };
-    Box::into_raw(Box::new(lz4_flex::block::compress(raw).into_boxed_slice())) as jlong
-}
-
-/// Unpacks into `address` and frees the handle.
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_chagui68_rustcore_Native_pixelsUnpack(
-    _env: EnvUnowned,
-    _class: JClass,
-    handle: jlong,
-    address: jlong,
-    len: jint,
-) -> jboolean {
-    // SAFETY: `handle` comes from pixelsPack and `address` has the same `len` bytes it was given.
-    let packed = unsafe { Box::from_raw(handle as *mut Box<[u8]>) };
-    let raw = unsafe { std::slice::from_raw_parts_mut(address as *mut u8, len as usize) };
-    matches!(lz4_flex::block::decompress_into(&packed, raw), Ok(n) if n == raw.len()).into()
-}
-
-#[unsafe(no_mangle)]
-pub extern "system" fn Java_com_chagui68_rustcore_Native_pixelsFree(_env: EnvUnowned, _class: JClass, handle: jlong) {
-    drop(unsafe { Box::from_raw(handle as *mut Box<[u8]>) });
 }

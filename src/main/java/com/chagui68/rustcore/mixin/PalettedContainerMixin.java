@@ -23,7 +23,8 @@ abstract class PalettedContainerMixin {
 	@Final
 	private ThreadingDetector threadingDetector;
 
-	@Inject(method = "<init>*", at = @At("TAIL"))
+	/** Without remap = false the refmap for Forge would name only one of the constructors. */
+	@Inject(method = "<init>*", at = @At("TAIL"), remap = false)
 	private void rustcore$shareDetector(CallbackInfo ci) {
 		threadingDetector = RUSTCORE$SHARED;
 	}

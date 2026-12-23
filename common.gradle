@@ -29,7 +29,7 @@ processResources {
 	def values = [version: project.version, minecraft_version: minecraft_version, java_version: java_version]
 	inputs.properties(values)
 	filesMatching('fabric.mod.json') { expand(values) }
-	// Built by cargo, see README.md.
+	// Built by cargo, see .github/workflows/build.yml.
 	from(rootProject.file('natives')) { into 'natives' }
 }
 

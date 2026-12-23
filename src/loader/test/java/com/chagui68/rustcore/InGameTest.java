@@ -16,6 +16,7 @@ import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.ByteBuffer;
@@ -107,13 +108,15 @@ class InGameTest {
 			}
 			return method.getReturnType() == boolean.class ? true : null;
 		});
-		Constructor<?> constructor = Stream.of(CommandSourceStack.class.getConstructors()).filter(c -> c.getParameterCount() == 9).findFirst().orElseThrow();
-		Object[] arguments = new Object[9];
-		arguments[0] = chat;
-		for (int i = 1; i < 9; i++) {
-			arguments[i] = constructor.getParameterTypes()[i] == int.class ? 4 : null;
+		for (Constructor<?> constructor : CommandSourceStack.class.getConstructors()) {
+			try {
+				return (CommandSourceStack) constructor.newInstance(Stream.of(constructor.getParameterTypes())
+						.map(type -> type == CommandSource.class ? chat : type == int.class ? (Object) 4 : null).toArray());
+			} catch (InvocationTargetException e) {
+				// This one needs a player.
+			}
 		}
-		return (CommandSourceStack) constructor.newInstance(arguments);
+		throw new AssertionError("every constructor needs a player");
 	}
 
 	@Test

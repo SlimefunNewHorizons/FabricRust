@@ -37,14 +37,6 @@ public final class Native {
 
 	static native void tableFree(long table);
 
-	/** Copies and compresses {@code len} bytes of native memory. */
-	public static native long pixelsPack(long address, int len);
-
-	/** Restores the bytes into {@code address} and frees the handle. */
-	public static native boolean pixelsUnpack(long handle, long address, int len);
-
-	public static native void pixelsFree(long handle);
-
 	private static String resource() {
 		String os = System.getProperty("os.name").toLowerCase(Locale.ROOT);
 		boolean arm = System.getProperty("os.arch").equals("aarch64");
