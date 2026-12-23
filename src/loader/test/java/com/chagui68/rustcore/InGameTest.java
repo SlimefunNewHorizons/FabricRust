@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContextBuilder;
@@ -65,7 +66,9 @@ class InGameTest {
 	@Test
 	void everyFeatureOfThisVersionIsOn() {
 		for (Feature feature : Feature.values()) {
-			assertTrue(feature.on() || feature.offReason.startsWith("not needed"), feature + ": " + feature.offReason);
+			String reason = feature.offReason;
+			assertTrue(reason == null || reason.startsWith("not needed") || !Platform.isClient() && reason.equals("client only"),
+					feature + ": " + reason);
 		}
 	}
 
@@ -74,6 +77,7 @@ class InGameTest {
 	@ValueSource(strings = {"client.resources.language.ClientLanguage", "client.sounds.SoundEngine", "commands.Commands",
 			"world.level.chunk.PalettedContainer", "world.level.levelgen.structure.templatesystem.StructureTemplate"})
 	void mixinsFit(String target) {
+		assumeTrue(Platform.isClient() || !target.startsWith("client."));
 		assertDoesNotThrow(() -> Class.forName("net.minecraft." + target));
 	}
 

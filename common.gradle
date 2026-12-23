@@ -48,7 +48,15 @@ dependencies {
 	testImplementation "net.fabricmc:fabric-loader-junit:$loader_version"
 }
 
-test {
+// The same tests once more as a dedicated server, where the loader refuses to load any client class.
+tasks.register('serverTest', Test) {
+	testClassesDirs = sourceSets.test.output.classesDirs
+	classpath = sourceSets.test.runtimeClasspath
+	systemProperty 'fabric.side', 'server'
+}
+check.dependsOn serverTest
+
+tasks.withType(Test).configureEach {
 	useJUnitPlatform()
 	workingDir = temporaryDir
 	testLogging.events 'failed', 'skipped'
