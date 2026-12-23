@@ -48,6 +48,7 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.DataLayer;
@@ -140,10 +141,10 @@ class InGameTest {
 		return (StructureTemplate.Palette) constructor.newInstance(blocks);
 	}
 
-	/** The class has another constructor since Minecraft 1.21. */
+	/** The class has another constructor since Minecraft 1.21, and the tests of 1.18.2 run without LWJGL's own library. */
 	@Test
 	void largeVertexBuffersStartSmallAndGrow() throws ReflectiveOperationException {
-		assumeTrue(Feature.SMALL_BUFFERS.on());
+		assumeTrue(Feature.SMALL_BUFFERS.on() && !Platform.versions().contains("1.18.2"));
 		Class<?> type = Class.forName("com.mojang.blaze3d.vertex.BufferBuilder");
 		Field buffer = type.getDeclaredField("buffer");
 		buffer.setAccessible(true);
@@ -155,6 +156,28 @@ class InGameTest {
 		assertEquals(2 << 20, ((ByteBuffer) buffer.get(large)).capacity());
 		grow.invoke(large, 3 << 20);
 		assertTrue(((ByteBuffer) buffer.get(large)).capacity() >= 3 << 20);
+	}
+
+	/** The timer calls the same method every two minutes. */
+	@Test
+	void recipesForgetItemsNobodyAsksFor() throws ReflectiveOperationException {
+		assumeTrue(Feature.EXPIRE_INGREDIENTS.on());
+		Class<?> type = Class.forName("net.minecraft.world.item.crafting.Ingredient");
+		Object ingredient = type.getMethod("of", ItemLike[].class).invoke(null, (Object) new ItemLike[] {Blocks.STONE, Blocks.DIRT});
+		Method getItems = type.getMethod("getItems");
+		Method sweep = type.getDeclaredMethod("rustcore$sweep");
+		sweep.setAccessible(true);
+		Field items = type.getDeclaredField("itemStacks");
+		items.setAccessible(true);
+
+		Object[] first = (Object[]) getItems.invoke(ingredient);
+		sweep.invoke(null);
+		assertSame(first, getItems.invoke(ingredient), "used since the last sweep");
+		sweep.invoke(null);
+		assertSame(first, items.get(ingredient), "used since the last sweep");
+		sweep.invoke(null);
+		assertNull(items.get(ingredient));
+		assertEquals(Arrays.toString(first), Arrays.toString((Object[]) getItems.invoke(ingredient)));
 	}
 
 	/** Building a real chunk needs a whole world, and only one field matters here. */

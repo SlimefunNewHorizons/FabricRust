@@ -31,4 +31,12 @@ class HeapTest {
 		}
 		assertTrue(causes.contains("G1 Periodic Collection"), causes::toString);
 	}
+
+	/** jcmd prints the same line, for example "Trim native heap: RSS+Swap: 2022M->1928M (-95480K)". */
+	@Test
+	void returnsMemoryOutsideTheHeapOnLinux() {
+		assumeTrue(System.getProperty("os.name").equals("Linux"));
+		String answer = Heap.trimNative();
+		assertTrue(answer.contains("RSS"), answer);
+	}
 }

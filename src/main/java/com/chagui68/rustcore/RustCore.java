@@ -30,7 +30,7 @@ public final class RustCore {
 			new Thread(() -> {
 				try {
 					long freed = OpenJars.shareCopies() + EventLists.pack();
-					if (freed > 0) {
+					if (freed >= 1 << 20) {
 						Platform.LOG.info("Freed {} that Forge kept twice or empty", size(freed));
 					}
 				} catch (Throwable e) {

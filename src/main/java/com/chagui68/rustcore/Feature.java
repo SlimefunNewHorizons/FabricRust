@@ -33,9 +33,11 @@ public enum Feature {
 			false, List.of()),
 	EXPIRE_STRUCTURES("Forget structure templates that nothing has used for five minutes.",
 			false, List.of("StructureTemplateManagerMixin", "StructureTemplateMixin")),
+	EXPIRE_INGREDIENTS("Forget the items a recipe takes from its tags when nobody asked for them in two minutes.",
+			false, List.of("IngredientMixin")),
 	FREE_SOUNDS("Free decoded sounds when you leave a world.",
 			false, List.of("client.SoundEngineMixin")),
-	SHRINK_HEAP("Let G1 give unused heap back to the system. Your own JVM flags always win.",
+	SHRINK_HEAP("Give memory that the game no longer uses back to the system. Your own JVM flags always win.",
 			false, List.of());
 
 	/** Null while the feature runs, otherwise the reason it does not. */
@@ -47,10 +49,10 @@ public enum Feature {
 		this.comment = comment;
 		this.mixins = mixins;
 		this.offReason = !Settings.isOn(key()) ? "off in the config"
-				: !mixins.stream().allMatch(MixinPlugin::exists) ? "not needed on this Minecraft version"
+				: !mixins.stream().allMatch(MixinPlugin::exists) ? "not needed or not available on this version"
 				: !Platform.isClient() && mixins.stream().allMatch(name -> name.startsWith("client.")) && !mixins.isEmpty() ? "client only"
 				: needsNative && !Native.ACTIVE ? "needs the Rust library"
-				: name().equals("SHRINK_HEAP") && !Heap.isG1() ? "not needed without G1"
+				: name().equals("SHRINK_HEAP") && !Heap.canShrink() ? "not needed without G1"
 				: name().equals("SLIM_LOADER") && !Platform.LOADER_KEEPS_COPIES ? "not needed on this loader"
 				: List.of(coveredBy).stream().filter(Platform::hasMod).findFirst().map(id -> "left to " + id).orElse(null);
 	}

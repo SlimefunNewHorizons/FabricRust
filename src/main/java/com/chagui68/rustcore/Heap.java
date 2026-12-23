@@ -5,9 +5,13 @@ import com.sun.management.VMOption;
 import java.lang.management.ManagementFactory;
 import java.util.Timer;
 import java.util.TimerTask;
+import javax.management.JMException;
+import javax.management.ObjectName;
 
 /** By default G1 keeps most of the heap it once needed. These flags can change while the game runs. */
 final class Heap {
+	/** Only there Java can ask the system's memory manager to return what it holds for later. */
+	private static final boolean LINUX = System.getProperty("os.name").equals("Linux");
 	private static final String INTERVAL = "G1PeriodicGCInterval";
 	private static final int PAUSE = 120_000;
 
@@ -19,6 +23,10 @@ final class Heap {
 		return ManagementFactory.getGarbageCollectorMXBeans().stream().anyMatch(gc -> gc.getName().startsWith("G1"));
 	}
 
+	static boolean canShrink() {
+		return isG1() || LINUX;
+	}
+
 	static void letItShrink() {
 		letItShrink(PAUSE);
 	}
@@ -26,23 +34,27 @@ final class Heap {
 	static void letItShrink(int firstPause) {
 		try {
 			HotSpotDiagnosticMXBean jvm = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class);
-			if (isDefault(jvm, "MaxHeapFreeRatio")) {
+			if (isG1() && isDefault(jvm, "MaxHeapFreeRatio")) {
 				jvm.setVMOption("MaxHeapFreeRatio", "50");
 			}
-			if (isDefault(jvm, INTERVAL)) {
-				new Timer("Heap shrinker", true).schedule(new TimerTask() {
-					private long size;
+			boolean marks = isG1() && isDefault(jvm, INTERVAL);
+			new Timer("Heap shrinker", true).schedule(new TimerTask() {
+				private long size;
 
-					@Override
-					public void run() {
-						long now = Runtime.getRuntime().totalMemory();
-						if (now != size) { // otherwise the last marking had nothing left to return
-							size = now;
+				@Override
+				public void run() {
+					long now = Runtime.getRuntime().totalMemory();
+					if (now != size) { // otherwise the last round had nothing left to return
+						size = now;
+						if (marks) {
 							startMarking(jvm);
 						}
+						if (LINUX) {
+							trimNative();
+						}
 					}
-				}, firstPause, PAUSE);
-			}
+				}
+			}, firstPause, PAUSE);
 		} catch (RuntimeException | LinkageError e) {
 			Platform.LOG.warn("This Java cannot change its heap settings while running", e);
 		}
@@ -60,6 +72,16 @@ final class Heap {
 			Thread.currentThread().interrupt();
 		}
 		jvm.setVMOption(INTERVAL, "0");
+	}
+
+	/** What loading used outside the Java heap and freed again stays with the process otherwise, often over 100 MB. */
+	static String trimNative() {
+		try {
+			return (String) ManagementFactory.getPlatformMBeanServer().invoke(
+					new ObjectName("com.sun.management:type=DiagnosticCommand"), "systemTrimNativeHeap", null, null);
+		} catch (JMException e) {
+			return e.toString(); // an older Java, or a system without glibc
+		}
 	}
 
 	private static boolean isDefault(HotSpotDiagnosticMXBean jvm, String name) {
