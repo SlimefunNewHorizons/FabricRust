@@ -11,6 +11,7 @@
     "issues": "https://github.com/SlimefunNewHorizons/FabricRust/issues"
   },
   "license": "GPL-3.0-only",
+  "icon": "assets/fabricrust/icon.png",
   "environment": "*",
   "entrypoints": {
     "main": ["com.chagui68.rustcore.FabricRust"]

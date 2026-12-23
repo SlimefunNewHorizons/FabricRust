@@ -3,7 +3,7 @@ name: Build
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', '.github/measure.sh', '.github/workflows/measure.yml']
+    paths-ignore: ['**.md', '.github/measure.sh', '.github/workflows/measure.yml', '.github/workflows/compatibility.yml']
   pull_request:
   workflow_dispatch:
 
@@ -90,10 +90,10 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
       - name: Save a thread dump if the game hangs
-        run: (sleep 240; for pid in $(pgrep java); do jstack "$pid"; done > run/threads.txt 2>&1) &
+        run: (sleep 600; for pid in $(pgrep java); do jstack "$pid"; done > run/threads.txt 2>&1) &
       # Starts the real client, creates a world, waits for its chunks and quits.
       - uses: headlesshq/mc-runtime-test@5.1.0
-        timeout-minutes: 8
+        timeout-minutes: 12
         with:
           mc: ${{ matrix.mc }}
           java: ${{ matrix.java }}

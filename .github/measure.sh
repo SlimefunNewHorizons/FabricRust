@@ -1,39 +1,96 @@
 #!/bin/bash
-# Opens the same saved world without and with the mod, in turns, and prints what stays in memory after a full GC.
-# Usage: measure.sh <loader> <minecraft version> <mod jar>. Expects headlessmc.jar and run/saves from mc-runtime-test.
+# Runs the same game without and with the mod, in turns, and prints what both cost.
+# Usage: measure.sh <loader> <minecraft version> <mod jar> [worlds] [memory] [idle]
+# Expects headlessmc.jar and run/ as mc-runtime-test leaves them: with its test mod and a small world.
 set -eu
 loader=$1 mc=$2 jar=$3
-rm -f run/mods/*.jar
-mv run/saves/* run/saves/world
+shift 3
+mkdir -p test
+mv run/mods/mc-runtime-test-*.jar test/
+mv run/saves/* world
 sed -i '/^renderDistance:/d; /^simulationDistance:/d' run/options.txt
 printf 'renderDistance:12\nsimulationDistance:8\n' >> run/options.txt
+# Without it the game takes the options for very old ones, which nobody has.
+grep '^version:' run/options.txt
 
-play() { # <seconds> <name>
-	xvfb-run -a "$HMC_JAVA" -jar headlessmc.jar launch --offline --no-backup --jvm "-Xmx3G $JVM_FLAGS" \
-		--game "--quickPlaySingleplayer world" "$loader" "$mc" > "$2.log" 2>&1 &
-	sleep "$1"
-	pid=$(jcmd -l | grep -viE 'jcmd|headlessmc.jar' | cut -d' ' -f1 | head -1)
-	grep -q 'joined the game' "$2.log" || { tail -50 "$2.log"; exit 1; }
-	if [ "$2" != generate ]; then
-		jcmd "$pid" GC.run > /dev/null
-		sleep 3
-		jcmd "$pid" GC.class_histogram > "$2.txt"
-		tail -1 "$2.txt" | awk -v n="$2" '{printf "%-10s live heap: %.1f MB in %d objects\n", n, $3 / 1048576, $2}'
-		jcmd "$pid" GC.heap_info | grep -E 'heap' | head -1
-		grep -E 'VmRSS|VmHWM' "/proc/$pid/status" | tr '\n' ' '; echo
-	fi
+launch() { # <name> <options for headlessmc>...
+	local name=$1
+	shift
+	xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
+		"$HMC_JAVA" -jar headlessmc.jar launch --offline --jvm "-Xmx3G" "$@" "$loader" "$mc" > "$name.log" 2>&1
+}
+
+mods() { # <without|with> [other jars]
+	rm -rf run/mods
+	mkdir run/mods
+	[ "$1" = without ] || cp "$jar" run/mods/
+	shift
+	[ $# = 0 ] || cp "$@" run/mods/
+}
+
+# Time to create a world. The test mod creates it, waits for its chunks and quits.
+worlds() {
+	for round in 1 2 3; do
+		for name in without with; do
+			rm -rf run/saves
+			mods $name test/*.jar
+			launch "new-$name-$round" || echo "exit code $?"
+			echo "new world, $name: $(grep -o 'Time elapsed: .*' "new-$name-$round.log")"
+		done
+	done
+}
+
+# Opens the world, or only the title screen before 1.20, and prints what is in memory after some seconds.
+open() { # <without|with> <seconds> <name>
+	rm -rf run/saves
+	mkdir run/saves
+	cp -r world run/saves/world
+	mods "$1"
+	case $mc in
+		1.18.2 | 1.19.2) launch "$3" & ;;
+		*) launch "$3" --game '--quickPlaySingleplayer world' & ;;
+	esac
+	sleep "$2"
+	pid=$(jcmd -l | grep -viE 'jcmd|headlessmc' | cut -d' ' -f1 | head -1)
+	echo "$3: cpu $(ps -o cputimes= -p "$pid") s, process $(($(ps -o rss= -p "$pid") / 1024)) MB, $(grep -o 'Time elapsed: .*' "$3.log" || true)"
+	jcmd "$pid" GC.heap_info | grep -m1 'heap  '
+}
+
+close() { # <name>
+	jcmd "$pid" GC.class_histogram > "$1.txt" # collects all garbage first
+	sleep 2
+	tail -1 "$1.txt" | awk '{printf "  after a full collection: %.1f MB in %d objects, ", $3 / 1048576, $2}'
+	echo "process $(($(ps -o rss= -p "$pid") / 1024)) MB, $(awk '$4 ~ /(\.LevelChunk|class_2818)$/ {print $2}' "$1.txt") chunks"
 	kill "$pid"
 	wait || true
 }
 
-JVM_FLAGS=
-play 150 generate
-cp -r run/saves/world world
-for round in 1 2 3; do
-	for name in without with; do
-		rm -rf run/saves/world run/mods/*.jar
-		cp -r world run/saves/world
-		[ $name = without ] || cp "$jar" run/mods/
-		play 75 $name-$round
+memory() {
+	open without 150 explore # fills the world up to the render distance
+	kill "$pid"
+	wait || true
+	rm -rf world
+	mv run/saves/world world
+	for round in 1 2 3; do
+		for name in without with; do
+			open $name 75 "$name-$round"
+			close "$name-$round"
+		done
 	done
+}
+
+# What the process keeps when nobody asks the garbage collector for anything.
+idle() {
+	for name in without with; do
+		open $name 90 "idle-$name"
+		for minute in 1 2 3 4 5; do
+			sleep 60
+			echo "  +$minute min: process $(($(ps -o rss= -p "$pid") / 1024)) MB, $(jcmd "$pid" GC.heap_info | grep -om1 'total.*')"
+		done
+		close "idle-$name"
+	done
+}
+
+for what in "$@"; do
+	$what
 done

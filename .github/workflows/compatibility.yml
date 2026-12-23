@@ -1,0 +1,70 @@
+# Plays with other performance mods installed. Runs by hand only.
+name: Compatibility
+
+on:
+  workflow_dispatch:
+    inputs:
+      mods:
+        description: Modrinth projects to install. The ones without a file for a Minecraft version are left out.
+        default: fabric-api sodium lithium ferrite-core modernfix
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  play:
+    name: Minecraft ${{ matrix.mc }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mc: 1.18.2, java: 17 }
+          - { mc: 1.19.2, java: 17 }
+          - { mc: 1.20.1, java: 17 }
+          - { mc: 1.21.1, java: 21 }
+          - { mc: 1.21.4, java: 21 }
+          - { mc: 26.1.2, java: 25 }
+          - { mc: 26.3, java: 25 }
+    steps:
+      - name: Get the jar of the last good build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run=$(gh run list -w Build -b main -s success -L 1 --json databaseId --jq '.[0].databaseId')
+          gh run download "$run" -n fabricrust-mc${{ matrix.mc }} -D run/mods
+      - name: Get the other mods
+        env:
+          MODS: ${{ inputs.mods }}
+        run: |
+          for mod in $MODS; do
+            url=$(curl -sfG -A compatibility-test "https://api.modrinth.com/v2/project/$mod/version" \
+              --data-urlencode 'loaders=["fabric"]' --data-urlencode 'game_versions=["${{ matrix.mc }}"]' | jq -r '.[0].files[0].url // empty')
+            if [ -n "$url" ]; then
+              curl -sfL -A compatibility-test -o "run/mods/$mod.jar" "$url"
+              echo "with $mod: ${url##*/}" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "no $mod for ${{ matrix.mc }}" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - uses: headlesshq/mc-runtime-test@5.1.0
+        timeout-minutes: 12
+        with:
+          mc: ${{ matrix.mc }}
+          java: ${{ matrix.java }}
+          modloader: fabric
+          mc-runtime-test: fabric
+      - run: grep 'optimizations on, Rust library loaded' run/logs/latest.log | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: compatibility-${{ matrix.mc }}
+          path: |
+            run/logs
+            run/crash-reports

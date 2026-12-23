@@ -5,22 +5,25 @@ on:
   workflow_dispatch:
     inputs:
       mc:
-        description: Minecraft version, 1.20.1 or newer
+        description: Minecraft version
         default: 26.1.2
       java:
         description: Java version
         default: '25'
+      what:
+        description: What to measure
+        default: worlds memory
 
 permissions:
   actions: read
   contents: read
 
 jobs:
-  memory:
+  measure:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Get the jars of the last good build
+      - name: Get the jar of the last good build
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -38,7 +41,7 @@ jobs:
           java: ${{ inputs.java }}
           modloader: fabric
           mc-runtime-test: fabric
-      - run: bash .github/measure.sh fabric ${{ inputs.mc }} mod.jar | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: bash .github/measure.sh fabric ${{ inputs.mc }} mod.jar ${{ inputs.what }} | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
