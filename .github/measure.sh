@@ -10,8 +10,9 @@ mv run/mods/mc-runtime-test-*.jar test/
 mv run/saves/* world
 sed -i '/^renderDistance:/d; /^simulationDistance:/d' run/options.txt
 printf 'renderDistance:12\nsimulationDistance:8\n' >> run/options.txt
-# Without it the game takes the options for very old ones, which nobody has.
-grep '^version:' run/options.txt
+# The game writes this line when it saves the options. Without it, it converts them like very old ones.
+grep '^version:' run/options.txt ||
+	echo "version:$(unzip -p ~/.minecraft/versions/$mc/$mc.jar version.json | jq .world_version)" | tee -a run/options.txt
 
 launch() { # <name> <options for headlessmc>...
 	local name=$1

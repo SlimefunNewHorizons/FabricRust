@@ -42,6 +42,7 @@ jobs:
           modloader: fabric
           mc-runtime-test: fabric
       - run: bash .github/measure.sh fabric ${{ inputs.mc }} mod.jar ${{ inputs.what }} | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash # stops on errors in front of the pipe too
       - uses: actions/upload-artifact@v7
         if: always()
         with:
