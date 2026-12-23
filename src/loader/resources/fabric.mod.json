@@ -3,7 +3,7 @@
   "id": "fabricrust",
   "version": "${version}",
   "name": "FabricRust",
-  "description": "Lower memory use and faster chunk loading for Fabric, with a native Rust library.",
+  "description": "The same game in less memory, with a native Rust library.",
   "authors": ["Chagui68"],
   "contact": {
     "homepage": "https://github.com/SlimefunNewHorizons/FabricRust",

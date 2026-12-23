@@ -17,6 +17,9 @@ on:
       what:
         description: What to measure
         default: worlds memory
+      games:
+        description: Games to compare in the idle measurement
+        default: without with
 
 permissions:
   actions: read
@@ -46,7 +49,9 @@ jobs:
           java: ${{ inputs.java }}
           modloader: ${{ inputs.loader }}
           mc-runtime-test: ${{ inputs.loader == 'forge' && 'lexforge' || 'fabric' }}
-      - run: bash .github/measure.sh ${{ inputs.loader }} ${{ inputs.mc }} mod.jar ${{ inputs.what }} | tee -a "$GITHUB_STEP_SUMMARY"
+      - env:
+          GAMES: ${{ inputs.games }}
+        run: bash .github/measure.sh ${{ inputs.loader }} ${{ inputs.mc }} mod.jar ${{ inputs.what }} | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash # stops on errors in front of the pipe too
       - uses: actions/upload-artifact@v7
         if: always()

@@ -7,6 +7,7 @@ trap 'kill $(jobs -p) 2> /dev/null || true' EXIT # after an error a game would k
 loader=$1 mc=$2 jar=$3
 shift 3
 config=run/config/$([ "$loader" = forge ] && echo pureforgerust || echo fabricrust).properties
+flags=
 mkdir -p test run/config
 mv run/mods/mc-runtime-test-*.jar test/
 mv run/saves/* world
@@ -23,7 +24,7 @@ launch() { # <name> <options for headlessmc>...
 	local name=$1
 	shift
 	xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
-		"$HMC_JAVA" -jar headlessmc.jar launch --offline --jvm "-Xmx3G -Xlog:gc:file=$PWD/$name.gc.txt" "$@" "$loader" "$mc" > "$name.log" 2>&1
+		"$HMC_JAVA" -jar headlessmc.jar launch --offline --jvm "-Xmx3G -Xlog:gc:file=$PWD/$name.gc.txt$flags" "$@" "$loader" "$mc" > "$name.log" 2>&1
 }
 
 mods() { # <without|with> [other jars]
@@ -105,11 +106,16 @@ memory() {
 }
 
 # What the process keeps when nobody asks the garbage collector for anything, and how often G1 stops the game.
+# GAMES can add with-big-heap, without that optimization, and with-<number>, with another MaxHeapFreeRatio.
 idle() {
 	local name start cpu
-	for name in without with with-big-heap; do
+	for name in ${GAMES:-without with}; do
 		rm -f $config
-		if [ $name = with-big-heap ]; then echo shrink-heap=false > $config; fi
+		flags=
+		case $name in
+			with-big-heap) echo shrink-heap=false > $config ;;
+			with-*) flags=" -XX:MaxHeapFreeRatio=${name#with-}" ;;
+		esac
 		open "${name%%-*}" 90 "idle-$name"
 		start=$(wc -l < "idle-$name.gc.txt") cpu=$(ps -o cputimes= -p "$pid")
 		for minute in 1 2 3 4 5; do
