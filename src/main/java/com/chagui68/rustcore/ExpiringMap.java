@@ -34,8 +34,7 @@ public final class ExpiringMap<K, V> extends ConcurrentHashMap<K, Optional<V>> {
 
 	void sweep(long now) {
 		lastUsed.forEach((key, used) -> {
-			if (now - used > KEEP_NANOS && !get(key).map(EDITED::contains).orElse(false)) {
-				lastUsed.remove(key, used);
+			if (now - used > KEEP_NANOS && !get(key).map(EDITED::contains).orElse(false) && lastUsed.remove(key, used)) {
 				remove(key);
 			}
 		});

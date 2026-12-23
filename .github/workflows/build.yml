@@ -6,6 +6,7 @@ on:
     paths-ignore: ['**.md', '.github/measure.sh', '.github/workflows/measure.yml', '.github/workflows/compatibility.yml']
   pull_request:
   workflow_dispatch:
+  workflow_call: # modrinth-publish.yml
 
 jobs:
   natives:
@@ -94,6 +95,8 @@ jobs:
       # Starts the real client, creates a world, waits for its chunks and quits.
       - uses: headlesshq/mc-runtime-test@5.1.0
         timeout-minutes: 12
+        env:
+          ALSOFT_DRIVERS: 'null' # a sound card that plays nothing, so the sound engine starts too
         with:
           mc: ${{ matrix.mc }}
           java: ${{ matrix.java }}

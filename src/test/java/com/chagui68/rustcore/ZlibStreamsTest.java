@@ -2,7 +2,9 @@ package com.chagui68.rustcore;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.BufferedInputStream;
@@ -94,6 +96,25 @@ class ZlibStreamsTest {
 			// The damage starts here.
 		}
 		return count;
+	}
+
+	/** Closing the file saves what it has so far, which would replace a good chunk with a broken one. */
+	@Test
+	void doesNotSaveAChunkThatFailed() {
+		boolean[] saved = {false};
+		OutputStream out = new ZlibOutput(new OutputStream() {
+			@Override
+			public void write(int b) throws IOException {
+				throw new IOException("no space");
+			}
+
+			@Override
+			public void close() {
+				saved[0] = true;
+			}
+		});
+		assertThrows(IOException.class, out::close);
+		assertFalse(saved[0]);
 	}
 
 	@Test

@@ -2,7 +2,6 @@ package com.chagui68.rustcore;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -80,9 +79,8 @@ public final class Native {
 		Files.write(part, bundled);
 		try {
 			Files.move(part, file, StandardCopyOption.REPLACE_EXISTING);
-		} catch (FileAlreadyExistsException e) {
-			Files.delete(part);
-			throw e;
+		} finally {
+			Files.deleteIfExists(part);
 		}
 		return file;
 	}

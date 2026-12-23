@@ -33,15 +33,15 @@ public final class ZlibOutput extends OutputStream {
 			return;
 		}
 		closed = true;
-		try (file) {
-			byte[] packed = Native.deflate(chunk.array, chunk.length, VANILLA_LEVEL);
-			if (packed != null) {
-				file.write(packed);
-			} else {
-				DeflaterOutputStream java = new DeflaterOutputStream(file);
-				java.write(chunk.array, 0, chunk.length);
-				java.finish();
-			}
+		byte[] packed = Native.deflate(chunk.array, chunk.length, VANILLA_LEVEL);
+		if (packed != null) {
+			file.write(packed);
+		} else {
+			DeflaterOutputStream java = new DeflaterOutputStream(file);
+			java.write(chunk.array, 0, chunk.length);
+			java.finish();
 		}
+		// Not in a finally block: closing saves the chunk, and after an error the old one on the disk is better.
+		file.close();
 	}
 }
