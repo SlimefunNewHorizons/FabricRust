@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "fabricrust",
+  "version": "${version}",
+  "name": "FabricRust",
+  "description": "Lower memory use and faster chunk loading for Fabric, with a native Rust library.",
+  "authors": ["Chagui68"],
+  "contact": {
+    "homepage": "https://github.com/SlimefunNewHorizons/FabricRust",
+    "sources": "https://github.com/SlimefunNewHorizons/FabricRust",
+    "issues": "https://github.com/SlimefunNewHorizons/FabricRust/issues"
+  },
+  "license": "GPL-3.0-only",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.chagui68.rustcore.FabricRust"]
+  },
+  "mixins": ["rustcore.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "${minecraft_version}",
+    "java": ">=${java_version}"
+  }
+}

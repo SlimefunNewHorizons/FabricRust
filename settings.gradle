@@ -1,0 +1,25 @@
+pluginManagement {
+	repositories {
+		maven {
+			name = 'Fabric'
+			url = 'https://maven.fabricmc.net/'
+		}
+		mavenCentral()
+		gradlePluginPortal()
+	}
+	plugins {
+		id 'net.fabricmc.fabric-loom' version loom_version
+		id 'net.fabricmc.fabric-loom-remap' version loom_version
+	}
+}
+
+rootProject.name = 'fabricrust'
+
+// One subproject per Minecraft version. -Pmc=1.20.1,26.3 builds only those.
+def all = ['1.18.2', '1.19.2', '1.20.1', '1.21.1', '1.21.4', '26.1.2', '26.3']
+def wanted = providers.gradleProperty('mc').map { it.split(',') as List }.getOrElse(all)
+wanted.each { v ->
+	include v
+	project(":$v").projectDir = file("versions/$v")
+	project(":$v").buildFileName = v.startsWith('26.') ? '../../version.gradle' : '../../version-remap.gradle'
+}

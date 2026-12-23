@@ -1,0 +1,12 @@
+// Minecraft up to 1.21.x is obfuscated: compile against Mojang names, ship intermediary.
+plugins {
+	id 'net.fabricmc.fabric-loom-remap'
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:$minecraft_version"
+	mappings loom.officialMojangMappings()
+	modImplementation "net.fabricmc:fabric-loader:$loader_version"
+}
+
+apply from: "$rootDir/common.gradle"

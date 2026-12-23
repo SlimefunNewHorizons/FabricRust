@@ -1,0 +1,56 @@
+// Shared by version.gradle and version-remap.gradle.
+base.archivesName = "$rootProject.name-mc$minecraft_version"
+
+java {
+	toolchain.languageVersion = JavaLanguageVersion.of(java_version as int)
+	withSourcesJar()
+}
+
+// src/<version> holds code for that version and every newer one, until a newer folder has the same file.
+def number = { String v -> v.split(/\./).inject(0) { sum, part -> sum * 100 + (part as int) } * (v.count('.') == 1 ? 100 : 1) }
+def layers = rootProject.file('src').listFiles().findAll { it.name ==~ /[\d.]+/ && number(it.name) <= number(minecraft_version) }
+		.sort { number(it.name) }.collect { new File(it, 'java') }
+
+sourceSets.main {
+	java.srcDirs = [rootProject.file('src/main/java'), rootProject.file('src/loader/java')] + layers
+	java.exclude { file ->
+		def layer = layers.findIndexOf { file.file.toPath().startsWith(it.toPath()) }
+		!file.directory && layer >= 0 && layers.drop(layer + 1).any { new File(it, file.path).exists() }
+	}
+	resources.srcDirs = [rootProject.file('src/main/resources'), rootProject.file('src/loader/resources')]
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = java_version as int
+}
+
+processResources {
+	def values = [version: project.version, minecraft_version: minecraft_version, java_version: java_version]
+	inputs.properties(values)
+	filesMatching('fabric.mod.json') { expand(values) }
+	// Built by cargo, see README.md.
+	from(rootProject.file('natives')) { into 'natives' }
+}
+
+tasks.withType(Jar).configureEach {
+	from(rootProject.file('LICENSE'))
+	preserveFileTimestamps = false
+	reproducibleFileOrder = true
+}
+
+// src/test needs no game, src/loader/test runs inside the mod loader.
+sourceSets.test.java.srcDirs = [rootProject.file('src/test/java'), rootProject.file('src/loader/test/java')]
+
+dependencies {
+	testImplementation platform("org.junit:junit-bom:$junit_version")
+	testImplementation 'org.junit.jupiter:junit-jupiter'
+	testImplementation "net.fabricmc:fabric-loader-junit:$loader_version"
+}
+
+test {
+	useJUnitPlatform()
+	workingDir = temporaryDir
+	testLogging.events 'failed', 'skipped'
+	testLogging.exceptionFormat = 'full'
+}

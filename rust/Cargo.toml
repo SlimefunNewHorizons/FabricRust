@@ -1,0 +1,19 @@
+[package]
+name = "rustcore"
+version = "1.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Native half of FabricRust and PureForgeRust"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jni = "0.22"
+lz4_flex = "0.14"
+zlib-rs = "0.6"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

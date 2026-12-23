@@ -1,0 +1,11 @@
+// Minecraft 26.1+ ships unobfuscated, so nothing is remapped.
+plugins {
+	id 'net.fabricmc.fabric-loom'
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:$minecraft_version"
+	implementation "net.fabricmc:fabric-loader:$loader_version"
+}
+
+apply from: "$rootDir/common.gradle"

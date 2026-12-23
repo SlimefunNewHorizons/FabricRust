@@ -1,0 +1,7 @@
+.gradle/
+build/
+run/
+target/
+.idea/
+graphify-out/
+natives/
