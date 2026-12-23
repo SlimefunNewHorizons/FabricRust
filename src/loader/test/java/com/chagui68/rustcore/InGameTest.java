@@ -204,6 +204,7 @@ class InGameTest {
 
 	@Test
 	void c2meForgetsTheNoiseOfFinishedChunks() {
+		assumeTrue(Feature.FREE_NOISE.on());
 		WeakReference<Object> finished = new WeakReference<>(new Object());
 		DfcCompiler.CONTAINS_BEARDIFIER.put(finished.get(), true);
 		DfcCompiler.CONTAINS_BEARDIFIER.put(this, true);
