@@ -11,12 +11,14 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.ishland.c2me.opts.worldgen.dfc.DfcCompiler;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContextBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.serialization.Dynamic;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -178,6 +180,38 @@ class InGameTest {
 		sweep.invoke(null);
 		assertNull(items.get(ingredient));
 		assertEquals(Arrays.toString(first), Arrays.toString((Object[]) getItems.invoke(ingredient)));
+	}
+
+	/** Iris and Oculus bring this library. The timer calls the same method every minute. */
+	@Test
+	void parsedShadersAreForgotten() throws ReflectiveOperationException {
+		assumeTrue(Feature.EXPIRE_SHADERS.on());
+		Class<?> type = Class.forName("io.github.douira.glsl_transformer.ast.data.TypedTreeCache");
+		Map<?, ?> cache = (Map<?, ?>) type.getConstructor().newInstance();
+		Method get = type.getMethod("cachedGet", String.class, Class.class, Supplier.class);
+		Method sweep = type.getDeclaredMethod("rustcore$sweep");
+		sweep.setAccessible(true);
+		Supplier<Object> parser = Object::new;
+
+		Object tree = get.invoke(cache, "void main() {}", null, parser);
+		sweep.invoke(cache);
+		assertSame(tree, get.invoke(cache, "void main() {}", null, parser), "used since the last sweep");
+		sweep.invoke(cache);
+		assertEquals(1, cache.size(), "used since the last sweep");
+		sweep.invoke(cache);
+		assertTrue(cache.isEmpty());
+	}
+
+	@Test
+	void c2meForgetsTheNoiseOfFinishedChunks() {
+		WeakReference<Object> finished = new WeakReference<>(new Object());
+		DfcCompiler.CONTAINS_BEARDIFIER.put(finished.get(), true);
+		DfcCompiler.CONTAINS_BEARDIFIER.put(this, true);
+		System.gc();
+		assertNull(finished.get());
+		assertTrue(DfcCompiler.CONTAINS_BEARDIFIER.get(this));
+		DfcCompiler.OTHER.put("equal", true);
+		assertTrue(DfcCompiler.OTHER.get(new StringBuilder("equal").toString()));
 	}
 
 	/** Building a real chunk needs a whole world, and only one field matters here. */

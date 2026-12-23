@@ -26,7 +26,7 @@ public enum Feature {
 	PACKED_STRUCTURES("Keep structure templates packed instead of as two objects per block.",
 			false, List.of("StructurePaletteMixin", "StructureBlockInfoAccessor")),
 	FREE_NOISE("Forget the noise of a chunk once its terrain is finished, like Minecraft 26.3 does.",
-			false, List.of("ProtoChunkMixin")),
+			false, List.of("ProtoChunkMixin", "DfcCompilerMixin")),
 	SMALL_BUFFERS("Reserve memory for building chunks when it is needed, not 27 MB per thread in advance.",
 			false, List.of("client.BufferBuilderMixin")),
 	SLIM_LOADER("Free what Forge keeps in memory twice or empty: JARs, their indexes and event lists.",
@@ -35,6 +35,8 @@ public enum Feature {
 			false, List.of("StructureTemplateManagerMixin", "StructureTemplateMixin")),
 	EXPIRE_INGREDIENTS("Forget the items a recipe takes from its tags when nobody asked for them in two minutes.",
 			false, List.of("IngredientMixin")),
+	EXPIRE_SHADERS("Forget the parsed source of shader packs a minute after Iris or Oculus built them.",
+			false, List.of("client.TypedTreeCacheMixin")),
 	FREE_SOUNDS("Free decoded sounds when you leave a world.",
 			false, List.of("client.SoundEngineMixin")),
 	SHRINK_HEAP("Give memory that the game no longer uses back to the system. Your own JVM flags always win.",
@@ -53,6 +55,8 @@ public enum Feature {
 				: !Platform.isClient() && mixins.stream().allMatch(name -> name.startsWith("client.")) && !mixins.isEmpty() ? "client only"
 				: needsNative && !Native.ACTIVE ? "needs the Rust library"
 				: name().equals("SHRINK_HEAP") && !Heap.canShrink() ? "not needed without G1"
+				: name().equals("EXPIRE_SHADERS") && Feature.class.getResource("/io/github/douira/glsl_transformer/ast/data/TypedTreeCache.class") == null
+						? "not needed without Iris or Oculus"
 				: name().equals("SLIM_LOADER") && !Platform.LOADER_KEEPS_COPIES ? "not needed on this loader"
 				: List.of(coveredBy).stream().filter(Platform::hasMod).findFirst().map(id -> "left to " + id).orElse(null);
 	}

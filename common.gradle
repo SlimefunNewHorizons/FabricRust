@@ -46,6 +46,7 @@ dependencies {
 	testImplementation platform("org.junit:junit-bom:$junit_version")
 	testImplementation 'org.junit.jupiter:junit-jupiter'
 	testImplementation "net.fabricmc:fabric-loader-junit:$loader_version"
+	testRuntimeOnly 'io.github.douira:glsl-transformer:2.0.1' // part of Iris and Oculus
 }
 
 // The same tests once more as a dedicated server, where the loader refuses to load any client class.
