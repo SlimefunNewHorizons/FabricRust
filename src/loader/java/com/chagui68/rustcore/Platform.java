@@ -12,6 +12,9 @@ public final class Platform {
 	public static final String NAME = "FabricRust";
 	public static final Logger LOG = LoggerFactory.getLogger(NAME);
 
+	/** Fabric unpacks JARs inside mod JARs to disk. */
+	static final boolean NESTED_JARS_IN_MEMORY = false;
+
 	private Platform() {
 	}
 

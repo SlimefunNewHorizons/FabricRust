@@ -27,7 +27,7 @@ final class Heap {
 		try {
 			HotSpotDiagnosticMXBean jvm = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class);
 			if (isDefault(jvm, "MaxHeapFreeRatio")) {
-				jvm.setVMOption("MaxHeapFreeRatio", "60");
+				jvm.setVMOption("MaxHeapFreeRatio", "50");
 			}
 			if (isDefault(jvm, INTERVAL)) {
 				new Timer("Heap shrinker", true).schedule(new TimerTask() {

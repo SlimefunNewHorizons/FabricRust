@@ -23,6 +23,14 @@ public enum Feature {
 			false, List.of("DataLayerMixin"), "starlight", "moonrise"),
 	LOCK_FREE_SECTIONS("Drop the debug lock that vanilla keeps in every block and biome container.",
 			false, List.of("PalettedContainerMixin")),
+	PACKED_STRUCTURES("Keep structure templates packed instead of as two objects per block.",
+			false, List.of("StructurePaletteMixin", "StructureBlockInfoAccessor")),
+	FREE_NOISE("Forget the noise of a chunk once its terrain is finished, like Minecraft 26.3 does.",
+			false, List.of("ProtoChunkMixin")),
+	SMALL_BUFFERS("Reserve memory for building chunks when it is needed, not 27 MB per thread in advance.",
+			false, List.of("client.BufferBuilderMixin")),
+	SHARED_JARS("Keep one copy of a JAR inside a mod JAR in memory instead of two.",
+			false, List.of()),
 	EXPIRE_STRUCTURES("Forget structure templates that nothing has used for five minutes.",
 			false, List.of("StructureTemplateManagerMixin", "StructureTemplateMixin")),
 	FREE_SOUNDS("Free decoded sounds when you leave a world.",
@@ -43,6 +51,7 @@ public enum Feature {
 				: !Platform.isClient() && mixins.stream().allMatch(name -> name.startsWith("client.")) && !mixins.isEmpty() ? "client only"
 				: needsNative && !Native.ACTIVE ? "needs the Rust library"
 				: name().equals("SHRINK_HEAP") && !Heap.isG1() ? "not needed without G1"
+				: name().equals("SHARED_JARS") && !Platform.NESTED_JARS_IN_MEMORY ? "not needed on this loader"
 				: List.of(coveredBy).stream().filter(Platform::hasMod).findFirst().map(id -> "left to " + id).orElse(null);
 	}
 

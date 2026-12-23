@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -36,6 +38,7 @@ import java.util.zip.InflaterInputStream;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
@@ -45,13 +48,19 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.DataLayer;
+import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.chunk.storage.IOWorker;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate.StructureBlockInfo;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import sun.misc.Unsafe;
 
 /** Runs inside Fabric Loader, so these are the real game classes with the mixins applied. */
 class InGameTest {
@@ -93,6 +102,81 @@ class InGameTest {
 		assertTrue(Stream.of(manager.getDeclaredMethods()).anyMatch(method -> method.getName().contains("rustcore$expire")));
 	}
 
+	@Test
+	void packedStructuresBehaveLikeVanilla() throws ReflectiveOperationException {
+		CompoundTag chest = new CompoundTag();
+		List<StructureBlockInfo> vanilla = new ArrayList<>();
+		for (int i = 0; i < 5000; i++) {
+			vanilla.add(new StructureBlockInfo(new BlockPos(i % 48, i / 48 % 48, 1023 - i / 2304),
+					(i % 3 == 0 ? Blocks.STONE : Blocks.OAK_LOG).defaultBlockState(), i < 4000 || i % 5 == 0 ? null : chest));
+		}
+		List<StructureBlockInfo> packed = palette(new ArrayList<>(vanilla)).blocks();
+		assertInstanceOf(PackedBlocks.class, packed);
+		assertEquals(vanilla.toString(), packed.toString());
+		assertEquals(1667, palette(new ArrayList<>(vanilla)).blocks(Blocks.STONE).size());
+
+		// Mods may change the list they get.
+		for (List<StructureBlockInfo> list : List.of(vanilla, packed)) {
+			list.removeIf(block -> block.toString().contains("oak_log"));
+			list.add(new StructureBlockInfo(new BlockPos(-1, 5000, 0), Blocks.DIRT.defaultBlockState(), chest));
+			list.set(0, list.get(1));
+			list.remove(3);
+		}
+		assertEquals(vanilla.toString(), packed.toString());
+	}
+
+	@Test
+	void structuresTooLargeToPackAreLeftAlone() throws ReflectiveOperationException {
+		for (int far : new int[] {-1, 1024}) {
+			List<StructureBlockInfo> blocks = new ArrayList<>(
+					List.of(new StructureBlockInfo(new BlockPos(0, far, 0), Blocks.STONE.defaultBlockState(), null)));
+			assertSame(blocks, palette(blocks).blocks());
+		}
+	}
+
+	private static StructureTemplate.Palette palette(List<StructureBlockInfo> blocks) throws ReflectiveOperationException {
+		Constructor<?> constructor = StructureTemplate.Palette.class.getDeclaredConstructor(List.class);
+		constructor.setAccessible(true);
+		return (StructureTemplate.Palette) constructor.newInstance(blocks);
+	}
+
+	/** The class has another constructor since Minecraft 1.21. */
+	@Test
+	void largeVertexBuffersStartSmallAndGrow() throws ReflectiveOperationException {
+		assumeTrue(Feature.SMALL_BUFFERS.on());
+		Class<?> type = Class.forName("com.mojang.blaze3d.vertex.BufferBuilder");
+		Field buffer = type.getDeclaredField("buffer");
+		buffer.setAccessible(true);
+		Method grow = type.getDeclaredMethod("ensureCapacity", int.class);
+		grow.setAccessible(true);
+		Object small = type.getConstructor(int.class).newInstance(256);
+		assertEquals(6 * 256, ((ByteBuffer) buffer.get(small)).capacity());
+		Object large = type.getConstructor(int.class).newInstance(2 << 20);
+		assertEquals(2 << 20, ((ByteBuffer) buffer.get(large)).capacity());
+		grow.invoke(large, 3 << 20);
+		assertTrue(((ByteBuffer) buffer.get(large)).capacity() >= 3 << 20);
+	}
+
+	/** Building a real chunk needs a whole world, and only one field matters here. */
+	@Test
+	void chunksForgetTheirNoiseAfterTheCarvers() throws ReflectiveOperationException {
+		assumeTrue(Feature.FREE_NOISE.on());
+		Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
+		unsafeField.setAccessible(true);
+		Unsafe unsafe = (Unsafe) unsafeField.get(null);
+		Object chunk = unsafe.allocateInstance(ProtoChunk.class);
+		Field noise = ChunkAccess.class.getDeclaredField("noiseChunk");
+		noise.setAccessible(true);
+		noise.set(chunk, unsafe.allocateInstance(noise.getType()));
+		Method setStatus = Stream.of(ProtoChunk.class.getMethods())
+				.filter(method -> method.getName().matches("set(Persisted)?Status")).findFirst().orElseThrow();
+		for (String status : List.of("BIOMES", "NOISE", "SURFACE", "CARVERS")) {
+			assertNotNull(noise.get(chunk), "gone before " + status);
+			setStatus.invoke(chunk, setStatus.getParameterTypes()[0].getField(status).get(null));
+		}
+		assertNull(noise.get(chunk));
+	}
+
 	@ParameterizedTest
 	@ValueSource(strings = {"status", "memory", "diagnostics"})
 	void commandsAnswer(String name) throws Exception {
@@ -117,7 +201,7 @@ class InGameTest {
 		for (Constructor<?> constructor : CommandSourceStack.class.getConstructors()) {
 			try {
 				return (CommandSourceStack) constructor.newInstance(Stream.of(constructor.getParameterTypes())
-						.map(type -> type == CommandSource.class ? chat : type == int.class ? (Object) 0
+						.map(type -> type == CommandSource.class ? chat : type == int.class ? (Object) 0 : type == boolean.class ? false
 								: type.getSimpleName().equals("PermissionSet") ? noPermissions(type) : null).toArray());
 			} catch (InvocationTargetException e) {
 				// This one needs a player.

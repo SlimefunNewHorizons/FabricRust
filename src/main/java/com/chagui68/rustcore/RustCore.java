@@ -19,8 +19,19 @@ public final class RustCore {
 		if (Feature.SHRINK_HEAP.on()) {
 			Heap.letItShrink();
 		}
+		if (Feature.SHARED_JARS.on()) {
+			new Thread(RustCore::shareJars, "Nested JARs").start();
+		}
 		Platform.LOG.info("{} of {} optimizations on, Rust library {}", Stream.of(Feature.values()).filter(Feature::on).count(),
 				Feature.values().length, Native.ACTIVE ? "loaded" : "not loaded");
+	}
+
+	private static void shareJars() {
+		try {
+			Platform.LOG.info("Freed {} of copies of nested JARs", size(NestedJars.shareCopies()));
+		} catch (Throwable e) {
+			Platform.LOG.warn("Nested JARs stay in memory twice", e);
+		}
 	}
 
 	public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
