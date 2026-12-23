@@ -6,7 +6,8 @@ set -eu
 trap 'kill $(jobs -p) 2> /dev/null || true' EXIT # after an error a game would keep this step open forever
 loader=$1 mc=$2 jar=$3
 shift 3
-mkdir -p test
+config=run/config/$([ "$loader" = forge ] && echo pureforgerust || echo fabricrust).properties
+mkdir -p test run/config
 mv run/mods/mc-runtime-test-*.jar test/
 mv run/saves/* world
 sed -i '/^renderDistance:/d; /^simulationDistance:/d' run/options.txt
@@ -22,7 +23,7 @@ launch() { # <name> <options for headlessmc>...
 	local name=$1
 	shift
 	xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
-		"$HMC_JAVA" -jar headlessmc.jar launch --offline --jvm "-Xmx3G" "$@" "$loader" "$mc" > "$name.log" 2>&1
+		"$HMC_JAVA" -jar headlessmc.jar launch --offline --jvm "-Xmx3G -Xlog:gc:file=$PWD/$name.gc.txt" "$@" "$loader" "$mc" > "$name.log" 2>&1
 }
 
 mods() { # <without|with> [other jars]
@@ -63,7 +64,7 @@ open() { # <without|with> <seconds> <name>
 
 # Loads the world with every optimization on, with all of them off, and with one off at a time.
 features() {
-	local config=run/config/fabricrust.properties off key keys
+	local off key keys
 	open with 60 warmup
 	kill "$pid"
 	wait || true
@@ -103,14 +104,21 @@ memory() {
 	done
 }
 
-# What the process keeps when nobody asks the garbage collector for anything.
+# What the process keeps when nobody asks the garbage collector for anything, and how often G1 stops the game.
 idle() {
-	for name in without with; do
-		open $name 90 "idle-$name"
+	local name start cpu
+	for name in without with with-big-heap; do
+		rm -f $config
+		if [ $name = with-big-heap ]; then echo shrink-heap=false > $config; fi
+		open "${name%%-*}" 90 "idle-$name"
+		start=$(wc -l < "idle-$name.gc.txt") cpu=$(ps -o cputimes= -p "$pid")
 		for minute in 1 2 3 4 5; do
 			sleep 60
 			echo "  +$minute min: process $(($(ps -o rss= -p "$pid") / 1024)) MB, $(jcmd "$pid" GC.heap_info | sed -n 2p)"
 		done
+		tail -n "+$((start + 1))" "idle-$name.gc.txt" | awk -v cpu=$(($(ps -o cputimes= -p "$pid") - cpu)) '/Pause/ {
+			ms = $NF + 0; count++; total += ms; if (ms > longest) longest = ms
+		} END { printf "  in these 5 min: cpu %d s, %d pauses, %.0f ms in total, longest %.0f ms\n", cpu, count, total, longest }'
 		close "idle-$name"
 	done
 }
