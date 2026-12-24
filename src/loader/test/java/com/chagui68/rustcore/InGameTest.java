@@ -319,8 +319,10 @@ class InGameTest {
 	@Test
 	void c2meForgetsTheNoiseOfFinishedChunks() {
 		assumeTrue(Feature.FREE_NOISE.on());
-		WeakReference<Object> finished = new WeakReference<>(new Object());
-		DfcCompiler.CONTAINS_BEARDIFIER.put(finished.get(), true);
+		Object noise = new Object();
+		DfcCompiler.CONTAINS_BEARDIFIER.put(noise, true);
+		WeakReference<Object> finished = new WeakReference<>(noise);
+		noise = null;
 		DfcCompiler.CONTAINS_BEARDIFIER.put(this, true);
 		System.gc();
 		assertNull(finished.get());
@@ -552,6 +554,22 @@ class InGameTest {
 		assumeTrue(Feature.TIDY_MODS.on());
 		assertInstanceOf(Leftovers.Expiring.class, ForgeClientEventInvokers.TOP_LEVEL_MODEL_LOCATIONS);
 		assertEquals(Set.of("stone#"), ForgeClientEventInvokers.TOP_LEVEL_MODEL_LOCATIONS.get());
+	}
+
+	@Test
+	void statesOfWorldEditShareWhatTheyKnow() {
+		var block = com.sk89q.worldedit.world.block.BlockState.generateStateMap();
+		block.forEach((values, state) -> {
+			for (Object lit : List.of(true, false)) {
+				assertSame(block.get(Map.of("facing", values.get("facing"), "lit", lit)), state.with("lit", lit));
+			}
+			for (Object facing : List.of("north", "south")) {
+				assertSame(block.get(Map.of("facing", facing, "lit", values.get("lit"))), state.with("facing", facing));
+			}
+			assertSame(state, state.with("facing", "up"));
+			assertEquals(Feature.TIDY_MODS.on(), state.table() instanceof StateTable);
+			assertEquals(Feature.TIDY_MODS.on(), state.getStates() == values);
+		});
 	}
 
 	/** Block{minecraft:furnace}[facing=north,lit=false] has the model minecraft:furnace#facing=north,lit=false */
