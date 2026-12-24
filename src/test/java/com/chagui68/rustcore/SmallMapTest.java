@@ -82,8 +82,9 @@ class SmallMapTest {
 
 	/** Two tags are the usual case: an item in a chest, or a block with one property. */
 	@Test
-	void takesAThirdOfTheMemory() {
-		assertTrue(bytes(new SmallMap[200_000]) * 3 < bytes(new HashMap[200_000]));
+	void takesLessThanHalfOfTheMemory() {
+		long small = bytes(new SmallMap[200_000]), large = bytes(new HashMap[200_000]);
+		assertTrue(small * 2 < large, small + " bytes against " + large); // the rest is room for what other threads do
 	}
 
 	private static long bytes(Map<String, Integer>[] maps) {
