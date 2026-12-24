@@ -1,11 +1,15 @@
 package com.chagui68.rustcore;
 
 import com.chagui68.rustcore.mixin.StructureBlockInfoAccessor;
+import java.lang.ref.WeakReference;
 import java.util.AbstractList;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.RandomAccess;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -24,6 +28,8 @@ public final class PackedBlocks extends AbstractList<StructureBlockInfo> impleme
 	private final CompoundTag[] tags;
 	/** Set once a mod changes the list. */
 	private List<StructureBlockInfo> edited;
+	/** The game goes through all blocks again for every chunk that a structure touches, so they stay until the next garbage collection. */
+	private volatile WeakReference<StructureBlockInfo[]> unpacked;
 
 	private PackedBlocks(int[] positions, char[] states, BlockState[] palette, CompoundTag[] tags) {
 		this.positions = positions;
@@ -69,6 +75,42 @@ public final class PackedBlocks extends AbstractList<StructureBlockInfo> impleme
 		int tag = index - positions.length + tags.length;
 		return new StructureBlockInfo(new BlockPos(pos & MASK, pos >> BITS & MASK, pos >> 2 * BITS),
 				palette[states[index]], tag < 0 ? null : tags[tag]);
+	}
+
+	@Override
+	public Iterator<StructureBlockInfo> iterator() {
+		if (edited != null) {
+			return edited.iterator();
+		}
+		WeakReference<StructureBlockInfo[]> last = unpacked;
+		StructureBlockInfo[] known = last == null ? null : last.get();
+		StructureBlockInfo[] blocks = known != null ? known : new StructureBlockInfo[positions.length];
+		if (known == null) {
+			Arrays.setAll(blocks, this::get);
+			unpacked = new WeakReference<>(blocks);
+		}
+		return new Iterator<>() {
+			private int next;
+			private int removed;
+
+			@Override
+			public boolean hasNext() {
+				return next < blocks.length;
+			}
+
+			@Override
+			public StructureBlockInfo next() {
+				if (next == blocks.length) {
+					throw new NoSuchElementException();
+				}
+				return blocks[next++];
+			}
+
+			@Override
+			public void remove() {
+				PackedBlocks.this.remove(next - 1 - removed++);
+			}
+		};
 	}
 
 	@Override

@@ -29,6 +29,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -126,6 +127,22 @@ class InGameTest {
 			list.remove(3);
 		}
 		assertEquals(vanilla.toString(), packed.toString());
+	}
+
+	/** The game goes through all blocks of a structure again for every chunk that it touches. */
+	@Test
+	void structuresInUseAreUnpackedOnce() throws ReflectiveOperationException {
+		List<StructureBlockInfo> blocks = new ArrayList<>();
+		for (int x = 0; x < 100; x++) {
+			blocks.add(new StructureBlockInfo(new BlockPos(x, 0, 0), Blocks.STONE.defaultBlockState(), null));
+		}
+		List<StructureBlockInfo> packed = palette(blocks).blocks();
+		Iterator<StructureBlockInfo> first = packed.iterator();
+		Iterator<StructureBlockInfo> second = packed.iterator();
+		while (first.hasNext()) {
+			assertSame(first.next(), second.next());
+		}
+		assertFalse(second.hasNext());
 	}
 
 	@Test
