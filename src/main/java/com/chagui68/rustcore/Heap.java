@@ -37,6 +37,7 @@ final class Heap {
 			private HotSpotDiagnosticMXBean jvm;
 			private boolean marks;
 			private long size;
+			private int idle;
 
 			@Override
 			public void run() {
@@ -52,8 +53,11 @@ final class Heap {
 						}
 					}
 					long now = Runtime.getRuntime().totalMemory();
-					if (now != size) { // otherwise the last round had nothing left to return
-						size = now;
+					idle = now == size ? idle + 1 : 0;
+					size = now;
+					// G1 returns memory while it marks, but it collects most garbage after that, so the next round has to try again.
+					// Later ones do it now and then: closing a world leaves garbage too, and that does not change the size.
+					if (idle < 2 || idle % 5 == 0) {
 						if (marks) {
 							startMarking(jvm);
 						}

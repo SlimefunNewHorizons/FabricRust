@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.sun.management.GarbageCollectionNotificationInfo;
+import com.sun.management.HotSpotDiagnosticMXBean;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.Set;
@@ -33,9 +34,19 @@ class HeapTest {
 		Heap.letItShrink(1500, loaded::get);
 		play(4000, causes);
 		assertFalse(causes.contains("G1 Periodic Collection"), causes::toString);
+		// One round without effect, as after loading, when there is too much garbage. The next one has to try again.
+		ignoreTimer(true);
 		loaded.set(true);
-		play(15_000, causes);
+		play(1700, causes);
+		ignoreTimer(false);
+		assertFalse(causes.contains("G1 Periodic Collection"), causes::toString);
+		play(20_000, causes);
 		assertTrue(causes.contains("G1 Periodic Collection"), causes::toString);
+	}
+
+	/** Above this load of the system G1 does not start by itself. */
+	private static void ignoreTimer(boolean ignore) {
+		ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class).setVMOption("G1PeriodicGCSystemLoadThreshold", ignore ? "0.0001" : "0");
 	}
 
 	private static void play(int ms, Set<String> causes) throws InterruptedException {
