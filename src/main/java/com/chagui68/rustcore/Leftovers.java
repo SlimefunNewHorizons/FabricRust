@@ -15,12 +15,26 @@ public final class Leftovers {
 	private Leftovers() {
 	}
 
-	/** Leaves one of all equal values in a map. Looks for it by name: if the mod changes, only the saving is lost. */
-	@SuppressWarnings("unchecked")
-	public static void shareEqual(String owner, String name) {
+	/** Finds a field of another mod, or null: if the mod changes, only the saving is lost. */
+	public static Field field(String owner, String name) {
 		try {
 			Field field = Class.forName(owner, false, Leftovers.class.getClassLoader()).getDeclaredField(name);
 			field.setAccessible(true);
+			return field;
+		} catch (ReflectiveOperationException | RuntimeException e) {
+			Platform.LOG.warn("This version of {} has no {}, so nothing is freed there", owner, name);
+			return null;
+		}
+	}
+
+	/** Leaves one of all equal values in a map. */
+	@SuppressWarnings("unchecked")
+	public static void shareEqual(String owner, String name) {
+		Field field = field(owner, name);
+		if (field == null) {
+			return;
+		}
+		try {
 			Map<Object, Object> seen = new HashMap<>();
 			((Map<Object, Object>) field.get(null)).replaceAll((key, value) -> seen.computeIfAbsent(value, first -> first));
 		} catch (ReflectiveOperationException | RuntimeException e) {

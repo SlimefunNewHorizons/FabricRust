@@ -17,6 +17,7 @@ import com.mojang.brigadier.context.CommandContextBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.serialization.Dynamic;
 import com.teamresourceful.resourcefullib.client.highlights.HighlightHandler;
+import com.google.common.collect.ImmutableMap;
 import fuzs.puzzleslib.impl.client.event.ForgeClientEventInvokers;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -44,6 +45,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 import java.util.zip.InflaterInputStream;
+import me.pepperbell.continuity.client.resource.ModelWrappingHandler;
 import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
@@ -550,5 +552,23 @@ class InGameTest {
 		assumeTrue(Feature.TIDY_MODS.on());
 		assertInstanceOf(Leftovers.Expiring.class, ForgeClientEventInvokers.TOP_LEVEL_MODEL_LOCATIONS);
 		assertEquals(Set.of("stone#"), ForgeClientEventInvokers.TOP_LEVEL_MODEL_LOCATIONS.get());
+	}
+
+	@Test
+	void continuityFindsEveryBlockStateWithoutItsList() {
+		assumeTrue(Feature.MODEL_STATES.on());
+		ImmutableMap.Builder<Object, Object> names = ImmutableMap.builder();
+		// Block{minecraft:furnace}[facing=north,lit=false] has the model minecraft:furnace#facing=north,lit=false
+		Block.BLOCK_STATE_REGISTRY.forEach(state ->
+				names.put(state.toString().replace("Block{", "").replaceFirst("}\\[?", "#").replace("]", ""), state));
+		ImmutableMap<Object, Object> all = names.build();
+		assertTrue(all.containsKey("minecraft:furnace#facing=north,lit=false") && all.containsKey("minecraft:stone#"));
+		ModelWrappingHandler handler = new ModelWrappingHandler(all);
+		all.forEach((name, state) -> assertSame(state, handler.wrap(name)));
+		assertEquals(0, handler.listed());
+		for (String other : List.of("minecraft:chest#inventory", "minecraft:item_frame#map=true", "minecraft:furnace#facing=north",
+				"minecraft:furnace#facing=up,lit=false", "nobody:nothing#", "minecraft:furnace")) {
+			assertNull(handler.wrap(other), other);
+		}
 	}
 }
