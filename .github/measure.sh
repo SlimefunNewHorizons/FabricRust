@@ -82,6 +82,31 @@ features() {
 	done
 }
 
+# Time to open the world with a random half of the optimizations off, GAMES times. A regression over many games shows
+# what each of them adds, which is far less than the difference between two games.
+opening() {
+	local key keys off
+	open with 60 warmup
+	kill "$pid"
+	wait || true
+	keys=$(grep -oE '^[a-z-]+=' $config | tr -d = | grep -v '^native$')
+	for game in $(seq "$GAMES"); do
+		off=
+		for key in $keys; do
+			[ $((RANDOM % 2)) = 0 ] || off="$off $key"
+		done
+		printf '%s=false\n' $off > $config
+		open with 20 opening
+		for second in $(seq 60); do
+			! grep -q 'Time elapsed' opening.log || break
+			sleep 1
+		done
+		echo "opening: $(grep -o 'Time elapsed: .*' opening.log || true) off:$off"
+		kill "$pid"
+		wait || true
+	done
+}
+
 close() { # <name>
 	jcmd "$pid" GC.class_histogram > "$1.txt" # collects all garbage first
 	sleep 2
@@ -118,13 +143,13 @@ idle() {
 		esac
 		open "${name%%-*}" 90 "idle-$name"
 		start=$(wc -l < "idle-$name.gc.txt") cpu=$(ps -o cputimes= -p "$pid")
-		for minute in 1 2 3 4 5; do
+		for minute in $(seq "${MINUTES:-5}"); do
 			sleep 60
 			echo "  +$minute min: process $(($(ps -o rss= -p "$pid") / 1024)) MB, $(jcmd "$pid" GC.heap_info | sed -n 2p)"
 		done
 		tail -n "+$((start + 1))" "idle-$name.gc.txt" | awk -v cpu=$(($(ps -o cputimes= -p "$pid") - cpu)) '/Pause/ {
 			ms = $NF + 0; count++; total += ms; if (ms > longest) longest = ms
-		} END { printf "  in these 5 min: cpu %d s, %d pauses, %.0f ms in total, longest %.0f ms\n", cpu, count, total, longest }'
+		} END { printf "  in this time: cpu %d s, %d pauses, %.0f ms in total, longest %.0f ms\n", cpu, count, total, longest }'
 		echo "  $(jcmd "$pid" System.trim_native_heap | tail -1)"
 		close "idle-$name"
 		mv "idle-$name.gc.txt" "idle-$name-$((++game)).gc.txt" # the next game may have the same name

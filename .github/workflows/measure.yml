@@ -18,8 +18,11 @@ on:
         description: What to measure
         default: worlds memory
       games:
-        description: Games to compare in the idle measurement
+        description: Games to compare in the idle measurement, or their number in the opening one
         default: without with
+      minutes:
+        description: Quiet minutes in the idle measurement, ZGC only gives memory back after five
+        default: '5'
 
 permissions:
   actions: read
@@ -51,6 +54,7 @@ jobs:
           mc-runtime-test: ${{ inputs.loader == 'forge' && 'lexforge' || 'fabric' }}
       - env:
           GAMES: ${{ inputs.games }}
+          MINUTES: ${{ inputs.minutes }}
         run: bash .github/measure.sh ${{ inputs.loader }} ${{ inputs.mc }} mod.jar ${{ inputs.what }} | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash # stops on errors in front of the pipe too
       - uses: actions/upload-artifact@v7
