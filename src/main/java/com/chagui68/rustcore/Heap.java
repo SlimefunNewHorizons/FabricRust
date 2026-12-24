@@ -46,7 +46,7 @@ final class Heap {
 
 	static void letItShrink(int pause, BooleanSupplier loaded) {
 		if (isZgc()) {
-			limitZgc(loaded);
+			limitZgc(pause, loaded);
 		}
 		if (!isG1() && !LINUX) {
 			return;
@@ -94,9 +94,9 @@ final class Heap {
 	/**
 	 * ZGC collects when the heap is nearly full, and returns what stayed empty for five minutes. With a limit it collects
 	 * earlier. The limit has to follow the game: with too little room for what the game makes, as when a world opens, ZGC
-	 * would collect without a break.
+	 * would collect without a break. The game does that in bursts, so what it made counts less and less during the pause.
 	 */
-	private static void limitZgc(BooleanSupplier loaded) {
+	private static void limitZgc(int pause, BooleanSupplier loaded) {
 		HotSpotDiagnosticMXBean jvm = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class);
 		if (!isDefault(jvm, "SoftMaxHeapSize")) {
 			return;
@@ -109,7 +109,7 @@ final class Heap {
 			public void run() {
 				long before = made;
 				made = allocated();
-				perSecond = Math.max(made - before, perSecond / 2);
+				perSecond = Math.max(made - before, perSecond - perSecond * 2000 / pause);
 				GcInfo last = ManagementFactory.getPlatformMXBeans(GarbageCollectorMXBean.class).stream()
 						.filter(gc -> gc.getName().endsWith("Cycles")).map(GarbageCollectorMXBean::getLastGcInfo).filter(Objects::nonNull)
 						.max(Comparator.comparingLong(GcInfo::getEndTime)).orElse(null);

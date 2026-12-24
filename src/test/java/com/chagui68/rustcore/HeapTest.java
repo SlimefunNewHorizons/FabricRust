@@ -73,9 +73,10 @@ class HeapTest {
 		assertTrue(limits[1] >= 80 && limits[1] < 160, limits[1] + " MB at rest");
 		if (Runtime.version().feature() >= 21) { // older ones do not count what the game makes
 			assertEquals(256, limits[2], "with too little room ZGC would collect without a break");
+			assertTrue(limits[3] >= 160, limits[3] + " MB four seconds later, a world opens in bursts");
 		}
-		assertTrue(limits[3] >= 80 && limits[3] < 160, limits[3] + " MB at rest again");
-		assertArrayEquals(new int[] {200, 200, 200, 200}, limits(limitedGame), "set by the player");
+		assertTrue(limits[4] >= 80 && limits[4] < 160, limits[4] + " MB at rest again");
+		assertArrayEquals(new int[] {200, 200, 200, 200, 200}, limits(limitedGame), "set by the player");
 	}
 
 	/** The tests run with G1, so this needs a Java of its own. */
@@ -92,21 +93,21 @@ class HeapTest {
 
 	private static int[] limits(Process game) throws IOException {
 		String out = new String(game.getInputStream().readAllBytes());
-		assertTrue(out.matches("(\\d+\\s+){4}"), out);
+		assertTrue(out.matches("(\\d+\\s+){5}"), out);
 		return out.lines().mapToInt(Integer::parseInt).toArray();
 	}
 
 	/**
 	 * A game in small, with a world of 40 MB. Prints the limit in MB while it loads, while it rests, while it makes about
-	 * 100 MB per second, as when a world opens, and while it rests again.
+	 * 100 MB per second, as when a world opens, and four and ten seconds after that.
 	 */
 	public static void main(String[] args) throws InterruptedException {
 		byte[][] world = new byte[40 * 16][64_000];
 		AtomicBoolean loaded = new AtomicBoolean();
-		Heap.letItShrink(1000, loaded::get);
-		for (int phase = 0; phase < 4; phase++) {
+		Heap.letItShrink(8000, loaded::get);
+		for (int phase = 0; phase < 5; phase++) {
 			System.gc();
-			long end = System.nanoTime() + (phase == 3 ? 8 : 3) * 1_000_000_000L;
+			long end = System.nanoTime() + new int[] {3, 3, 3, 4, 6}[phase] * 1_000_000_000L;
 			while (System.nanoTime() < end) {
 				garbage = new byte[phase == 2 ? 1_500_000 : 100];
 				Thread.sleep(10);
