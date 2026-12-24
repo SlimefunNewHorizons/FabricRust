@@ -14,27 +14,36 @@ This is the same game without and with FabricRust. No other mod was installed, a
 
 | Minecraft | Scene | Whole game | Java heap |
 | --- | --- | --- | --- |
-| 1.18.2 | Title screen | 1,991 → 730 MB (−63%) | 334 → 186 MB (−44%) |
-| 1.19.2 | Title screen | 2,174 → 794 MB (−63%) | 356 → 193 MB (−46%) |
-| 1.20.1 | World, render distance 12 | 2,330 → 2,022 MB (−13%) | 577 → 537 MB (−7%) |
-| 1.21.1 | World, render distance 12 | 1,601 → 1,410 MB (−12%) | 467 → 420 MB (−10%) |
-| 26.1.2 | World, render distance 12 | 3,454 → 3,475 MB (+1%) | 565 → 504 MB (−11%) |
+| 1.18.2 | Title screen | 2,011 → 527 MB (−74%) | 334 → 146 MB (−56%) |
+| 1.19.2 | Title screen | 2,164 → 537 MB (−75%) | 356 → 153 MB (−57%) |
+| 1.20.1 | World, render distance 12 | 2,460 → 1,333 MB (−46%) | 579 → 395 MB (−32%) |
+| 1.21.1 | World, render distance 12 | 1,526 → 1,154 MB (−24%) | 466 → 372 MB (−20%) |
+| 26.1.2 | World, render distance 12 | 3,431 → 3,336 MB (−3%) | 566 → 451 MB (−20%) |
 
-*Whole game* is what the system counts after five quiet minutes. *Java heap* is what remains there after a full garbage collection. The numbers are means of a few games on Linux, some of a single one, with development builds of version 1.0. Minecraft versions that are not in the table were not measured.
+*Whole game* is what the system counts after five quiet minutes. *Java heap* is what remains there after a full garbage collection. The numbers are means of two to eight games each, on Linux. Minecraft versions that are not in the table were not measured.
 
 Since Minecraft 26.1 the launcher uses a garbage collector (ZGC) that holds on to its memory, so there only the heap has more room.
 
-Creating or opening a world took about as long as before. What you gain depends on your mods, hardware, JVM flags and world.
+Creating a world took as long as before, and opening one took 0.2 seconds longer on average. What you gain depends on your mods, hardware, JVM flags and world.
 
 ## Tested in Modpacks
 
-**There is no finished comparison on Fabric yet.** The test pack is Prominence II (1.20.1, 463 mods), and so far it was only played without FabricRust. That game shows what there is to save:
+Each pack was played without and with FabricRust on the same computer (Windows 11, 4 cores, 20 GB of RAM). A script did the same in every game: it created a new world with the same seed, waited, moved 1,920 blocks away in six jumps, and waited again.
 
-* Java needed 2,973 MB for 67.3 million objects, and the whole game took 10,954 MB.
-* 1.25 of the 1.64 million item stacks belonged to recipes. FabricRust forgets those that nothing asked for in two minutes.
-* About 1 GB was reserved for building chunks. FabricRust reserves that memory when it is needed.
+| Modpack | Limit for Java | Needed by Java | Objects in memory | Whole game |
+| --- | --- | --- | --- | --- |
+| Prominence II (1.20.1, 463 mods) | 6 GB | 2,889 → 2,803 MB (−3%) | 65.1 → 63.1 million (−3%) | 10,960 → 10,423 MB (−5%) |
+| Prominence II (1.20.1, 463 mods) | 4 GB | 2,780 → 2,750 MB (−1%) | 63.2 → 60.3 million (−5%) | 8,772 → 8,070 MB (−8%) |
 
-PureForgeRust, the Forge version of the same code, has been compared. What Java needed went 2,708 → 1,598 MB (−41%) in NightfallCraft (200 mods) and 4,096 → 3,779 MB (−8%) in Better MC (386 mods). Part of that comes from fixes that only Forge needs, so expect other numbers on Fabric. The details are in the [README of PureForgeRust](https://github.com/SlimefunNewHorizons/PureForgeRust#tested-in-modpacks).
+*Needed by Java* is what a full garbage collection left at the end. *Whole game* is the memory that Windows had set aside for the game just before. Each line compares two single games, so a small difference proves nothing.
+
+What stood out:
+
+* **Prominence II gains little.** FabricRust does not change most of what fills its memory, such as the recipe viewer, animated models, maps and block states. With a limit of 4 GB the heap ran full without and with FabricRust, so give this pack more.
+* **Where the difference comes from.** Item stacks went from 1.7 to 0.5 million, because FabricRust forgets the ones that recipes make when nobody asks for them. Structure templates take 6 bytes per block instead of 52. Outside the heap the game took 0.5 to 0.7 GB less, mostly memory for drawing that used to be reserved in advance.
+* **The numbers move.** Just Enough Structures, a mod in the pack, studies thousands of structures after you join, and what it has loaded at the end is different every time. In three games each with 6 GB, some of them with earlier builds, Java needed 2.6 to 2.8 GB with FabricRust and 2.8 to 3.0 GB without it.
+* **The long pauses stay.** While that mod works, the garbage collector stops the game for up to 3 seconds at a time, with and without FabricRust.
+* **Loading, FPS and ticks** are not compared, because the computer was also used for other things during some of the games.
 
 ## What It Optimizes
 
@@ -61,7 +70,7 @@ PureForgeRust, the Forge version of the same code, has been compared. What Java 
 ### Smoother FPS & Server Ticks
 
 * Takes no debug lock on every block change.
-* Leaves the garbage collector less to scan. In the 1.20.1 world of the first table it was 8.0 instead of 9.6 million objects.
+* Leaves the garbage collector less to scan. In the 1.20.1 world of the first table it was 7.5 instead of 9.6 million objects.
 * Does not touch rendering. For more FPS, add Sodium.
 
 ## Compatibility
