@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.sun.management.GarbageCollectionNotificationInfo;
 import com.sun.management.HotSpotDiagnosticMXBean;
+import java.io.IOException;
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.lang.ref.Reference;
@@ -66,14 +67,19 @@ class HeapTest {
 	/** ZGC collects when the heap is nearly full, however little of it the game needs. The limit tells it to do so earlier. */
 	@Test
 	void limitsZgcToTwiceWhatTheGameNeeds() throws Exception {
-		int[] limits = playWithZgc();
+		Process game = playWithZgc(), limitedGame = playWithZgc("-XX:SoftMaxHeapSize=200m");
+		int[] limits = limits(game);
 		assertEquals(256, limits[0], "the game still loads");
-		assertTrue(limits[1] >= 80 && limits[1] < 160, limits[1] + " MB");
-		assertArrayEquals(new int[] {200, 200}, playWithZgc("-XX:SoftMaxHeapSize=200m"), "set by the player");
+		assertTrue(limits[1] >= 80 && limits[1] < 160, limits[1] + " MB at rest");
+		if (Runtime.version().feature() >= 21) { // older ones do not count what the game makes
+			assertEquals(256, limits[2], "with too little room ZGC would collect without a break");
+		}
+		assertTrue(limits[3] >= 80 && limits[3] < 160, limits[3] + " MB at rest again");
+		assertArrayEquals(new int[] {200, 200, 200, 200}, limits(limitedGame), "set by the player");
 	}
 
 	/** The tests run with G1, so this needs a Java of its own. */
-	private static int[] playWithZgc(String... flags) throws Exception {
+	private static Process playWithZgc(String... flags) throws Exception {
 		List<String> command = new ArrayList<>(List.of(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
 				"-XX:+UseZGC", "-Xmx256m"));
 		command.addAll(List.of(flags));
@@ -81,20 +87,30 @@ class HeapTest {
 			command.add("-Xbootclasspath/a:" + Path.of(needed.getProtectionDomain().getCodeSource().getLocation().toURI()));
 		}
 		command.add(HeapTest.class.getName());
-		Process game = new ProcessBuilder(command).redirectErrorStream(true).start();
+		return new ProcessBuilder(command).redirectErrorStream(true).start();
+	}
+
+	private static int[] limits(Process game) throws IOException {
 		String out = new String(game.getInputStream().readAllBytes());
-		assertTrue(out.matches("(\\d+\\s+){2}"), out);
+		assertTrue(out.matches("(\\d+\\s+){4}"), out);
 		return out.lines().mapToInt(Integer::parseInt).toArray();
 	}
 
-	/** A game in small: a world of 40 MB. Prints the limit in MB, first while it loads and then while it is played. */
+	/**
+	 * A game in small, with a world of 40 MB. Prints the limit in MB while it loads, while it rests, while it makes about
+	 * 100 MB per second, as when a world opens, and while it rests again.
+	 */
 	public static void main(String[] args) throws InterruptedException {
 		byte[][] world = new byte[40 * 16][64_000];
 		AtomicBoolean loaded = new AtomicBoolean();
 		Heap.letItShrink(1000, loaded::get);
-		for (int i = 0; i < 2; i++) {
+		for (int phase = 0; phase < 4; phase++) {
 			System.gc();
-			Thread.sleep(2000); // Java tells its listeners about the collection a little later
+			long end = System.nanoTime() + (phase == 3 ? 8 : 3) * 1_000_000_000L;
+			while (System.nanoTime() < end) {
+				garbage = new byte[phase == 2 ? 1_500_000 : 100];
+				Thread.sleep(10);
+			}
 			System.out.println(Long.parseLong(ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class)
 					.getVMOption("SoftMaxHeapSize").getValue()) >> 20);
 			loaded.set(true);

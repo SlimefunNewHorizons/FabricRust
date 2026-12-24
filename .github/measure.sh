@@ -49,7 +49,7 @@ worlds() {
 
 # Opens the world, or only the title screen before 1.20, and prints what is in memory after some seconds.
 open() { # <without|with> <seconds> <name>
-	rm -rf run/saves
+	rm -rf run/saves run/config/fml.toml # Forge does not start when the end of the last game left its settings half written
 	mkdir run/saves
 	cp -r world run/saves/world
 	mods "$1"
@@ -82,18 +82,20 @@ features() {
 	done
 }
 
-# Time to open the world with a random half of the optimizations off, GAMES times. A regression over many games shows
-# what each of them adds, which is far less than the difference between two games.
+# Time to open the world, GAMES times: in turns by chance with every optimization on, with all of them off, or with a
+# random half off. A regression over many games shows what each of them adds, which is far less than the difference
+# between two games.
 opening() {
-	local key keys off
+	local key keys off part
 	open with 60 warmup
 	kill "$pid"
 	wait || true
 	keys=$(grep -oE '^[a-z-]+=' $config | tr -d = | grep -v '^native$')
 	for game in $(seq "$GAMES"); do
 		off=
+		part=$((RANDOM % 3)) # 0 is everything on, 1 everything off
 		for key in $keys; do
-			[ $((RANDOM % 2)) = 0 ] || off="$off $key"
+			[ $part = 0 ] || { [ $part = 2 ] && [ $((RANDOM % 2)) = 0 ]; } || off="$off $key"
 		done
 		printf '%s=false\n' $off > $config
 		open with 20 opening

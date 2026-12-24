@@ -13,8 +13,6 @@ import java.util.Properties;
 public enum Feature {
 	REGION_ZLIB("Compress and decompress region files with Rust. The files stay readable by vanilla.",
 			true, List.of("RegionFileVersionMixin"), "c2me", "moonrise"),
-	PARALLEL_CHUNK_READS("Unpack saved chunks on worker threads instead of the single I/O thread.",
-			false, List.of("IOWorkerMixin", "RegionFileMixin", "RegionFileStorageMixin"), "c2me", "moonrise"),
 	PACKED_TRANSLATIONS("Keep translations compressed outside the Java heap.",
 			true, List.of("client.ClientLanguageMixin")),
 	LAZY_DATA_FIXER("Build the converter for old worlds only when old data shows up.",

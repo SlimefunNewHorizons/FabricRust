@@ -1,17 +1,17 @@
 package com.chagui68.rustcore;
 
-import com.sun.management.GarbageCollectionNotificationInfo;
+import com.sun.management.GarbageCollectorMXBean;
+import com.sun.management.GcInfo;
 import com.sun.management.HotSpotDiagnosticMXBean;
 import com.sun.management.VMOption;
-import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
+import java.util.Comparator;
+import java.util.Objects;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.function.BooleanSupplier;
 import javax.management.JMException;
-import javax.management.NotificationEmitter;
 import javax.management.ObjectName;
-import javax.management.openmbean.CompositeData;
 
 /** By default Java keeps most of the heap it once needed. These flags can change while the game runs. */
 final class Heap {
@@ -93,24 +93,43 @@ final class Heap {
 
 	/**
 	 * ZGC collects when the heap is nearly full, and returns what stayed empty for five minutes. With a limit it collects
-	 * earlier. It has to follow the game: below what the game needs, ZGC would collect without a break.
+	 * earlier. The limit has to follow the game: with too little room for what the game makes, as when a world opens, ZGC
+	 * would collect without a break.
 	 */
 	private static void limitZgc(BooleanSupplier loaded) {
 		HotSpotDiagnosticMXBean jvm = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class);
 		if (!isDefault(jvm, "SoftMaxHeapSize")) {
 			return;
 		}
-		for (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) {
-			if (gc.getName().endsWith("Cycles")) {
-				((NotificationEmitter) gc).addNotificationListener((notification, handback) -> {
-					if (loaded.getAsBoolean()) {
-						long needed = GarbageCollectionNotificationInfo.from((CompositeData) notification.getUserData()).getGcInfo()
-								.getMemoryUsageAfterGc().entrySet().stream().filter(pool -> pool.getKey().startsWith("Z"))
-								.mapToLong(pool -> pool.getValue().getUsed()).sum();
-						jvm.setVMOption("SoftMaxHeapSize", String.valueOf(Math.min(2 * needed, Runtime.getRuntime().maxMemory())));
-					}
-				}, null, null);
+		new Timer("Heap limit", true).schedule(new TimerTask() {
+			private long made;
+			private long perSecond;
+
+			@Override
+			public void run() {
+				long before = made;
+				made = allocated();
+				perSecond = Math.max(made - before, perSecond / 2);
+				GcInfo last = ManagementFactory.getPlatformMXBeans(GarbageCollectorMXBean.class).stream()
+						.filter(gc -> gc.getName().endsWith("Cycles")).map(GarbageCollectorMXBean::getLastGcInfo).filter(Objects::nonNull)
+						.max(Comparator.comparingLong(GcInfo::getEndTime)).orElse(null);
+				if (last != null && loaded.getAsBoolean()) {
+					long needed = last.getMemoryUsageAfterGc().entrySet().stream().filter(pool -> pool.getKey().startsWith("Z"))
+							.mapToLong(pool -> pool.getValue().getUsed()).sum();
+					long limit = needed + Math.max(needed, 5 * perSecond);
+					jvm.setVMOption("SoftMaxHeapSize", String.valueOf(Math.min(limit, Runtime.getRuntime().maxMemory())));
+				}
 			}
+		}, 1000, 1000);
+	}
+
+	/** Bytes that all threads have made so far. Java 17 does not count them. */
+	private static long allocated() {
+		try {
+			return (long) ManagementFactory.getPlatformMBeanServer()
+					.getAttribute(new ObjectName(ManagementFactory.THREAD_MXBEAN_NAME), "TotalThreadAllocatedBytes");
+		} catch (JMException e) {
+			return 0;
 		}
 	}
 
