@@ -1,0 +1,142 @@
+# Publicacion a CurseForge de FabricRust (mod de Fabric, un jar por version de Minecraft).
+# Sigue la misma estructura que modrinth-publish.yml.
+#
+# QUE HACE
+#   - Compila con build.yml, que tambien pasa las pruebas y juega cada version de Minecraft.
+#   - Sube todos los jars como "release" cuando un push a main cambia `version` en gradle.properties.
+#     CurseForge no permite consultar con este token que archivos hay ya, asi que se compara con el
+#     push anterior.
+#   - Si falla la subida de algun jar: "Re-run failed jobs". Lanzar el workflow entero otra vez
+#     subiria tambien los demas y quedarian repetidos.
+#
+# LO QUE HAY QUE HACER A MANO
+#   CurseForge no tiene API para crear un proyecto ni para cambiar su descripcion, logo o licencia:
+#   solo se puede en https://authors.curseforge.com. El numero del proyecto (Project ID) se guarda en
+#   la variable CURSEFORGE_PROJECT_ID de este repo.
+#
+# SEGURIDAD -- POR QUE NO SE DISPARA EN PULL REQUESTS
+#   CURSEFORGE_TOKEN_CHAGUI_EXCLUSIVE es un secreto de la organizacion. Un workflow que corre en
+#   `pull_request` desde un fork puede ser modificado por quien abre el PR y filtrar el token. Por
+#   eso solo corre en `push` a main y en disparo manual (`workflow_dispatch`).
+#
+# PARA PROBAR SIN PUBLICAR
+#   Actions -> este workflow -> Run workflow -> dry_run = true. Comprueba tambien el token y que
+#   CurseForge conozca cada version de Minecraft.
+
+name: Publicar en CurseForge
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'gradle.properties'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Compilar y comprobar todo pero NO publicar en CurseForge'
+        type: boolean
+        default: true
+      changelog:
+        description: 'Novedades de la version (opcional)'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: curseforge-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PROYECTO: fabricrust
+  NOMBRE: FabricRust
+  CARGADOR: Fabric
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Decide que versiones de Minecraft se suben, y falla pronto si algo no cuadra.
+  # ---------------------------------------------------------------------------
+  decidir:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.evaluar.outputs.version }}
+      subir: ${{ steps.evaluar.outputs.subir }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # para leer la version del push anterior
+
+      - id: evaluar
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN_CHAGUI_EXCLUSIVE }}
+          CURSEFORGE_PROJECT_ID: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          ANTES: ${{ github.event.before }}
+          ENSAYO: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          leer() { sed -n 's/^version=//p' | tr -d '[:space:]'; }
+
+          VER="$(leer < gradle.properties)"
+          if [ -z "$VER" ]; then echo "::error::No hay version en gradle.properties"; exit 1; fi
+
+          SUBIR="$(ls versions | sort -V | jq -Rnc '[inputs]')"
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$(git show "$ANTES:gradle.properties" | leer)" = "$VER" ]; then
+            SUBIR='[]' # el push no cambia la version
+          fi
+
+          CODIGO="$(curl -sS -o /tmp/versiones.json -w '%{http_code}' -H "X-Api-Token: $CURSEFORGE_TOKEN" \
+                    https://minecraft.curseforge.com/api/game/versions)"
+          if [ "$CODIGO" != 200 ]; then echo "::error::CurseForge respondio HTTP $CODIGO. Revisa el token"; exit 1; fi
+
+          FALTAN="$(jq -r --argjson subir "$SUBIR" '$subir + [env.CARGADOR] - [.[].name] | join(", ")' /tmp/versiones.json)"
+          if [ -n "$FALTAN" ]; then echo "::error::CurseForge aun no conoce: $FALTAN"; exit 1; fi
+
+          if [ "$ENSAYO" != true ] && [ "$SUBIR" != '[]' ] && [ -z "$CURSEFORGE_PROJECT_ID" ]; then
+            echo "::error::Falta la variable CURSEFORGE_PROJECT_ID con el numero del proyecto"; exit 1
+          fi
+
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "subir=$SUBIR" >> "$GITHUB_OUTPUT"
+          echo "$NOMBRE $VER, por subir a CurseForge (proyecto ${CURSEFORGE_PROJECT_ID:-sin crear}): $SUBIR" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Sin el token: aqui corre codigo de terceros (Gradle y el juego).
+  compilar:
+    needs: decidir
+    if: ${{ needs.decidir.outputs.subir != '[]' }}
+    uses: ./.github/workflows/build.yml
+
+  publicar:
+    needs: [decidir, compilar]
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1 # en orden, para que la mas nueva quede la primera en CurseForge
+      matrix:
+        mc: ${{ fromJSON(needs.decidir.outputs.subir) }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: fabricrust-mc${{ matrix.mc }}
+
+      - name: Localizar el jar
+        id: jar
+        # Falla si no hay un jar con esa version en el nombre: no se publica un binario equivocado.
+        run: |
+          set -euo pipefail
+          RUTA="$(ls "$PROYECTO-mc${{ matrix.mc }}-${{ needs.decidir.outputs.version }}.jar")"
+          ls -l "$RUTA"
+          echo "ruta=$RUTA" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar en CurseForge
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        uses: Kira-NT/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2, fijada porque recibe el token
+        with:
+          curseforge-id: ${{ vars.CURSEFORGE_PROJECT_ID }}
+          curseforge-token: ${{ secrets.CURSEFORGE_TOKEN_CHAGUI_EXCLUSIVE }}
+          files: ${{ steps.jar.outputs.ruta }}
+          version: ${{ needs.decidir.outputs.version }}+mc${{ matrix.mc }}
+          name: ${{ env.NOMBRE }} ${{ needs.decidir.outputs.version }} (Minecraft ${{ matrix.mc }})
+          version-type: release
+          loaders: ${{ env.CARGADOR }}
+          game-versions: ${{ matrix.mc }}
+          environment: client? | server? # basta con tenerlo en un lado
+          changelog: ${{ inputs.changelog || format('{0} {1} for Minecraft {2}.', env.NOMBRE, needs.decidir.outputs.version, matrix.mc) }}

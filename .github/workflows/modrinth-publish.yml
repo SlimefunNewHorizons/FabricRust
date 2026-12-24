@@ -138,7 +138,7 @@ jobs:
 
       - name: Publicar en Modrinth
         if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
-        uses: Kir-Antipov/mc-publish@v3.3
+        uses: Kira-NT/mc-publish@c23376546a97f5ba7984e94445da359459b14419 # v3.3.2, fijada porque recibe el token
         with:
           modrinth-id: ${{ needs.ficha.outputs.project_id }}
           modrinth-token: ${{ secrets.MODRINTH_TOKEN }}
