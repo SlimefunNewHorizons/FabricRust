@@ -16,7 +16,8 @@ abstract class SectionStrategyMixin {
 	@Unique
 	private static final Map<Object, Object> RUSTCORE$SHARED = new ConcurrentHashMap<>();
 
-	@Inject(method = "getConfiguration", at = @At("RETURN"), cancellable = true)
+	/** Both classes have no name of their own, so Forge's build cannot translate this one: m_ is its name in a Forge game. */
+	@Inject(method = {"getConfiguration", "m_183248_"}, at = @At("RETURN"), cancellable = true)
 	private void rustcore$share(CallbackInfoReturnable<Object> info) {
 		Object made = info.getReturnValue();
 		Object shared = RUSTCORE$SHARED.putIfAbsent(made, made);
