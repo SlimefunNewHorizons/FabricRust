@@ -5,10 +5,13 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.sun.management.ThreadMXBean;
+import java.lang.management.ManagementFactory;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 
 class SmallMapTest {
@@ -83,24 +86,24 @@ class SmallMapTest {
 	/** Two tags are the usual case: an item in a chest, or a block with one property. */
 	@Test
 	void takesLessThanHalfOfTheMemory() {
-		long small = bytes(new SmallMap[200_000]), large = bytes(new HashMap[200_000]);
-		assertTrue(small * 2 < large, small + " bytes against " + large); // the rest is room for what other threads do
+		Map<String, Integer> item = new HashMap<>(Map.of("id", 1, "Count", 2, "Slot", 3, "tag", 4));
+		long small = bytes(() -> new SmallMap<>(item)), large = bytes(() -> {
+			Map<String, Integer> map = new HashMap<>();
+			item.forEach(map::put); // one by one, as the game reads them
+			return map;
+		});
+		assertTrue(small * 2 < large, small + " bytes against " + large);
 	}
 
-	private static long bytes(Map<String, Integer>[] maps) {
-		long before = used();
-		for (int i = 0; i < maps.length; i++) {
-			maps[i] = maps instanceof HashMap[] ? new HashMap<>() : new SmallMap<>(Map.of());
-			maps[i].put("id", 1);
-			maps[i].put("Count", 2);
+	/** What this thread reserves. The size of the heap would also count what the threads of the game do. */
+	private static long bytes(Supplier<Map<String, Integer>> maker) {
+		Object[] keep = new Object[1000];
+		keep[0] = maker.get(); // loads the classes
+		ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+		long before = threads.getCurrentThreadAllocatedBytes();
+		for (int i = 0; i < keep.length; i++) {
+			keep[i] = maker.get();
 		}
-		long after = used();
-		assertEquals(2, maps[maps.length - 1].size());
-		return after - before;
-	}
-
-	private static long used() {
-		System.gc();
-		return Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
+		return threads.getCurrentThreadAllocatedBytes() - before;
 	}
 }
