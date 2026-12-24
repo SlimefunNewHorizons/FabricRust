@@ -2,6 +2,7 @@ package com.chagui68.rustcore.mixin;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -59,14 +60,15 @@ abstract class IngredientMixin {
 	@Unique
 	private static void rustcore$sweep() {
 		synchronized (rustcore$FULL) {
-			rustcore$FULL.removeIf(ingredient -> {
-				boolean unused = !ingredient.rustcore$used;
-				ingredient.rustcore$used = false;
-				if (unused) {
+			// Not removeIf: Fabric Loader 0.16 leaves the name of this class in a lambda that takes it, and the game stops.
+			for (Iterator<IngredientMixin> all = rustcore$FULL.iterator(); all.hasNext();) {
+				IngredientMixin ingredient = all.next();
+				if (!ingredient.rustcore$used) {
 					ingredient.itemStacks = null;
+					all.remove();
 				}
-				return unused;
-			});
+				ingredient.rustcore$used = false;
+			}
 			if (!rustcore$FULL.isEmpty()) {
 				rustcore$sweepLater();
 			}
