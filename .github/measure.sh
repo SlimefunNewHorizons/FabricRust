@@ -24,7 +24,7 @@ launch() { # <name> <options for headlessmc>...
 	local name=$1
 	shift
 	xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX +render -noreset' \
-		"$HMC_JAVA" -jar headlessmc.jar launch --offline --jvm "-Xmx3G -Xlog:gc:file=$PWD/$name.gc.txt$flags" "$@" "$loader" "$mc" > "$name.log" 2>&1
+		"$HMC_JAVA" -jar headlessmc.jar launch --offline --jvm "-Xmx3G -Xlog:gc,gc+periodic=debug:file=$PWD/$name.gc.txt$flags" "$@" "$loader" "$mc" > "$name.log" 2>&1
 }
 
 mods() { # <without|with> [other jars]
@@ -108,7 +108,7 @@ memory() {
 # What the process keeps when nobody asks the garbage collector for anything, and how often G1 stops the game.
 # GAMES can add with-big-heap, without that optimization, and with-<number>, with another MaxHeapFreeRatio.
 idle() {
-	local name start cpu
+	local name start cpu game=0
 	for name in ${GAMES:-without with}; do
 		rm -f $config
 		flags=
@@ -127,6 +127,7 @@ idle() {
 		} END { printf "  in these 5 min: cpu %d s, %d pauses, %.0f ms in total, longest %.0f ms\n", cpu, count, total, longest }'
 		echo "  $(jcmd "$pid" System.trim_native_heap | tail -1)"
 		close "idle-$name"
+		mv "idle-$name.gc.txt" "idle-$name-$((++game)).gc.txt" # the next game may have the same name
 	done
 }
 
