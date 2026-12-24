@@ -5,6 +5,7 @@ import com.sun.management.VMOption;
 import java.lang.management.ManagementFactory;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.function.BooleanSupplier;
 import javax.management.JMException;
 import javax.management.ObjectName;
 
@@ -28,21 +29,28 @@ final class Heap {
 	}
 
 	static void letItShrink() {
-		letItShrink(PAUSE);
+		letItShrink(PAUSE, () -> !Platform.isClient() || Loading.isOver());
 	}
 
-	static void letItShrink(int firstPause) {
-		try {
-			HotSpotDiagnosticMXBean jvm = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class);
-			if (isG1() && isDefault(jvm, "MaxHeapFreeRatio")) {
-				jvm.setVMOption("MaxHeapFreeRatio", "50");
-			}
-			boolean marks = isG1() && isDefault(jvm, INTERVAL);
-			new Timer("Heap shrinker", true).schedule(new TimerTask() {
-				private long size;
+	static void letItShrink(int pause, BooleanSupplier loaded) {
+		new Timer("Heap shrinker", true).schedule(new TimerTask() {
+			private HotSpotDiagnosticMXBean jvm;
+			private boolean marks;
+			private long size;
 
-				@Override
-				public void run() {
+			@Override
+			public void run() {
+				if (!loaded.getAsBoolean()) {
+					return; // the game would need the memory again at once, and that makes loading slower
+				}
+				try {
+					if (jvm == null) {
+						jvm = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class);
+						marks = isG1() && isDefault(jvm, INTERVAL);
+						if (isG1() && isDefault(jvm, "MaxHeapFreeRatio")) {
+							jvm.setVMOption("MaxHeapFreeRatio", "50");
+						}
+					}
 					long now = Runtime.getRuntime().totalMemory();
 					if (now != size) { // otherwise the last round had nothing left to return
 						size = now;
@@ -53,11 +61,12 @@ final class Heap {
 							trimNative();
 						}
 					}
+				} catch (RuntimeException | LinkageError e) {
+					cancel();
+					Platform.LOG.warn("This Java cannot change its heap settings while running", e);
 				}
-			}, firstPause, PAUSE);
-		} catch (RuntimeException | LinkageError e) {
-			Platform.LOG.warn("This Java cannot change its heap settings while running", e);
-		}
+			}
+		}, pause, pause);
 	}
 
 	/**
