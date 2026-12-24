@@ -49,7 +49,7 @@ worlds() {
 
 # Opens the world, or only the title screen before 1.20, and prints what is in memory after some seconds.
 open() { # <without|with> <seconds> <name>
-	rm -rf run/saves run/config/fml.toml # Forge does not start when the end of the last game left its settings half written
+	rm -rf run/saves
 	mkdir run/saves
 	cp -r world run/saves/world
 	mods "$1"
@@ -59,6 +59,7 @@ open() { # <without|with> <seconds> <name>
 	esac
 	sleep "$2"
 	pid=$(jcmd -l | grep -viE 'jcmd|headlessmc' | cut -d' ' -f1 | head -1)
+	[ -n "$pid" ] || { echo "$3: the game did not start"; return 1; }
 	echo "$3: cpu $(ps -o cputimes= -p "$pid") s, process $(($(ps -o rss= -p "$pid") / 1024)) MB, $(grep -o 'Time elapsed: .*' "$3.log" || true)"
 	jcmd "$pid" GC.heap_info | sed -n 2p
 }
@@ -98,7 +99,8 @@ opening() {
 			[ $part = 0 ] || { [ $part = 2 ] && [ $((RANDOM % 2)) = 0 ]; } || off="$off $key"
 		done
 		printf '%s=false\n' $off > $config
-		open with 20 opening
+		# Forge saves its settings while it starts and reads them again. A game that asks for one just then ends at once.
+		open with 20 opening || continue
 		for second in $(seq 60); do
 			! grep -q 'Time elapsed' opening.log || break
 			sleep 1
