@@ -1,0 +1,64 @@
+package com.chagui68.rustcore;
+
+import com.google.common.base.Supplier;
+import java.lang.ref.WeakReference;
+import java.lang.reflect.Field;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+
+/** What other mods keep in memory twice, or after they needed it. */
+public final class Leftovers {
+	public static final WeakReference<Object> NOTHING = new WeakReference<>(null);
+
+	private Leftovers() {
+	}
+
+	/** Leaves one of all equal values in a map. Looks for it by name: if the mod changes, only the saving is lost. */
+	@SuppressWarnings("unchecked")
+	public static void shareEqual(String owner, String name) {
+		try {
+			Field field = Class.forName(owner, false, Leftovers.class.getClassLoader()).getDeclaredField(name);
+			field.setAccessible(true);
+			Map<Object, Object> seen = new HashMap<>();
+			((Map<Object, Object>) field.get(null)).replaceAll((key, value) -> seen.computeIfAbsent(value, first -> first));
+		} catch (ReflectiveOperationException | RuntimeException e) {
+			Platform.LOG.warn("Cannot share the equal values of {}", owner, e);
+		}
+	}
+
+	/** Forgets its value after a minute or two without use, and makes it again when somebody asks. */
+	public static final class Expiring<T> implements Supplier<T> {
+		private final Supplier<T> maker;
+		private T value;
+		private boolean used;
+
+		public Expiring(Supplier<T> maker) {
+			this.maker = maker;
+		}
+
+		@Override
+		public synchronized T get() {
+			used = true;
+			if (value == null) {
+				value = maker.get();
+				sweepLater();
+			}
+			return value;
+		}
+
+		private void sweepLater() {
+			CompletableFuture.delayedExecutor(1, TimeUnit.MINUTES).execute(this::sweep);
+		}
+
+		synchronized void sweep() {
+			if (used) {
+				used = false;
+				sweepLater();
+			} else {
+				value = null;
+			}
+		}
+	}
+}

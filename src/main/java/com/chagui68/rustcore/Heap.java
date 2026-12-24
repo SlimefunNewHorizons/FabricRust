@@ -1,15 +1,19 @@
 package com.chagui68.rustcore;
 
+import com.sun.management.GarbageCollectionNotificationInfo;
 import com.sun.management.HotSpotDiagnosticMXBean;
 import com.sun.management.VMOption;
+import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.function.BooleanSupplier;
 import javax.management.JMException;
+import javax.management.NotificationEmitter;
 import javax.management.ObjectName;
+import javax.management.openmbean.CompositeData;
 
-/** By default G1 keeps most of the heap it once needed. These flags can change while the game runs. */
+/** By default Java keeps most of the heap it once needed. These flags can change while the game runs. */
 final class Heap {
 	/** Only there Java can ask the system's memory manager to return what it holds for later. */
 	private static final boolean LINUX = System.getProperty("os.name").equals("Linux");
@@ -19,13 +23,21 @@ final class Heap {
 	private Heap() {
 	}
 
-	/** From 26.1 on the launcher starts the game with ZGC, which has none of these flags. */
 	static boolean isG1() {
-		return ManagementFactory.getGarbageCollectorMXBeans().stream().anyMatch(gc -> gc.getName().startsWith("G1"));
+		return collects("G1");
+	}
+
+	/** The launcher starts the game with it from 26.1 on. */
+	private static boolean isZgc() {
+		return collects("ZGC");
+	}
+
+	private static boolean collects(String name) {
+		return ManagementFactory.getGarbageCollectorMXBeans().stream().anyMatch(gc -> gc.getName().startsWith(name));
 	}
 
 	static boolean canShrink() {
-		return isG1() || LINUX;
+		return isG1() || isZgc() || LINUX;
 	}
 
 	static void letItShrink() {
@@ -33,6 +45,12 @@ final class Heap {
 	}
 
 	static void letItShrink(int pause, BooleanSupplier loaded) {
+		if (isZgc()) {
+			limitZgc(loaded);
+		}
+		if (!isG1() && !LINUX) {
+			return;
+		}
 		new Timer("Heap shrinker", true).schedule(new TimerTask() {
 			private HotSpotDiagnosticMXBean jvm;
 			private boolean marks;
@@ -74,6 +92,29 @@ final class Heap {
 	}
 
 	/**
+	 * ZGC collects when the heap is nearly full, and returns what stayed empty for five minutes. With a limit it collects
+	 * earlier. It has to follow the game: below what the game needs, ZGC would collect without a break.
+	 */
+	private static void limitZgc(BooleanSupplier loaded) {
+		HotSpotDiagnosticMXBean jvm = ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class);
+		if (!isDefault(jvm, "SoftMaxHeapSize")) {
+			return;
+		}
+		for (GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) {
+			if (gc.getName().endsWith("Cycles")) {
+				((NotificationEmitter) gc).addNotificationListener((notification, handback) -> {
+					if (loaded.getAsBoolean()) {
+						long needed = GarbageCollectionNotificationInfo.from((CompositeData) notification.getUserData()).getGcInfo()
+								.getMemoryUsageAfterGc().entrySet().stream().filter(pool -> pool.getKey().startsWith("Z"))
+								.mapToLong(pool -> pool.getValue().getUsed()).sum();
+						jvm.setVMOption("SoftMaxHeapSize", String.valueOf(Math.min(2 * needed, Runtime.getRuntime().maxMemory())));
+					}
+				}, null, null);
+			}
+		}
+	}
+
+	/**
 	 * G1 returns memory when it finishes marking the heap, and once a world is loaded it may never start to again. It has
 	 * a timer for that, but every small collection winds it up, so in a running game it would never ring by itself.
 	 */
@@ -97,7 +138,9 @@ final class Heap {
 		}
 	}
 
+	/** Java works out some of its defaults from the size of the heap, and calls those ergonomic. */
 	private static boolean isDefault(HotSpotDiagnosticMXBean jvm, String name) {
-		return jvm.getVMOption(name).getOrigin() == VMOption.Origin.DEFAULT;
+		VMOption.Origin origin = jvm.getVMOption(name).getOrigin();
+		return origin == VMOption.Origin.DEFAULT || origin == VMOption.Origin.ERGONOMIC;
 	}
 }

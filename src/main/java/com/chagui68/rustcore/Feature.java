@@ -23,6 +23,12 @@ public enum Feature {
 			false, List.of("DataLayerMixin"), "starlight", "moonrise"),
 	LOCK_FREE_SECTIONS("Drop the debug lock that vanilla keeps in every block and biome container.",
 			false, List.of("PalettedContainerMixin")),
+	SHARED_SECTIONS("Let chunk sections of a single block or biome share the parts that are the same in all of them.",
+			false, List.of("SectionDataMixin", "SectionStrategyMixin")),
+	COMPACT_NBT("Store the data of items and blocks without empty space around it.",
+			false, List.of("CompoundTagMixin")),
+	SHARED_NAMES("Keep the name of a mod once, not again in every identifier.",
+			false, List.of("ResourceLocationMixin")),
 	PACKED_STRUCTURES("Keep structure templates packed instead of as two objects per block.",
 			false, List.of("StructurePaletteMixin", "StructureBlockInfoAccessor")),
 	FREE_NOISE("Forget the noise of a chunk once its terrain is finished, like Minecraft 26.3 does.",
@@ -31,6 +37,10 @@ public enum Feature {
 			false, List.of("client.BufferBuilderMixin")),
 	SLIM_LOADER("Free what Forge keeps in memory twice or empty: JARs, their indexes and event lists.",
 			false, List.of()),
+	SLIM_MODELS("Free what Forge's model loader keeps after loading: finished models and the JSON of every block.",
+			false, List.of("client.ModelBakeryMixin")),
+	TIDY_MODS("Free or share what Puzzles Lib, Resourceful Lib and CIT Resewn keep in memory for nothing.",
+			false, List.of("client.ForgeClientEventInvokersMixin", "client.HighlightHandlerMixin", "client.ItemStackMixin")),
 	EXPIRE_STRUCTURES("Forget structure templates that nothing has used for five minutes.",
 			false, List.of("StructureTemplateManagerMixin", "StructureTemplateMixin")),
 	EXPIRE_INGREDIENTS("Forget the items a recipe takes from its tags when nobody asked for them in two minutes.",
@@ -54,7 +64,7 @@ public enum Feature {
 				: !mixins.stream().allMatch(MixinPlugin::exists) ? "not needed or not available on this version"
 				: !Platform.isClient() && mixins.stream().allMatch(name -> name.startsWith("client.")) && !mixins.isEmpty() ? "client only"
 				: needsNative && !Native.ACTIVE ? "needs the Rust library"
-				: name().equals("SHRINK_HEAP") && !Heap.canShrink() ? "not needed without G1"
+				: name().equals("SHRINK_HEAP") && !Heap.canShrink() ? "not needed without G1 or ZGC"
 				// Asks the class loader, because on Forge a class only finds what is in its own mod.
 				: name().equals("EXPIRE_SHADERS") && Feature.class.getClassLoader().getResource("io/github/douira/glsl_transformer/ast/data/TypedTreeCache.class") == null
 						? "not needed without Iris or Oculus"

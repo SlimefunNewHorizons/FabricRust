@@ -16,8 +16,12 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.context.CommandContextBuilder;
 import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.serialization.Dynamic;
+import com.teamresourceful.resourcefullib.client.highlights.HighlightHandler;
+import fuzs.puzzleslib.impl.client.event.ForgeClientEventInvokers;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -30,10 +34,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -42,16 +48,21 @@ import net.minecraft.SharedConstants;
 import net.minecraft.commands.CommandSource;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.IdMap;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.Bootstrap;
+import net.minecraft.util.BitStorage;
+import net.minecraft.util.SimpleBitStorage;
+import net.minecraft.util.ZeroBitStorage;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.util.datafix.fixes.References;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.DataLayer;
@@ -88,10 +99,94 @@ class InGameTest {
 	/** Mixin checks a class when it loads. No other test here loads these. */
 	@ParameterizedTest
 	@ValueSource(strings = {"client.resources.language.ClientLanguage", "client.sounds.SoundEngine", "commands.Commands",
-			"world.level.chunk.PalettedContainer", "world.level.levelgen.structure.templatesystem.StructureTemplate"})
+			"world.item.ItemStack", "world.level.chunk.PalettedContainer",
+			"world.level.levelgen.structure.templatesystem.StructureTemplate"})
 	void mixinsFit(String target) {
 		assumeTrue(Platform.isClient() || !target.startsWith("client."));
 		assertDoesNotThrow(() -> Class.forName("net.minecraft." + target));
+	}
+
+	@Test
+	void compoundsAreSmallAndHoldTheSame() throws Exception {
+		CompoundTag small = new CompoundTag();
+		small.putString("id", "minecraft:chest");
+		small.put("tag", new CompoundTag());
+		CompoundTag large = new CompoundTag();
+		for (int i = 0; i < 50; i++) {
+			large.putInt("number" + i, i);
+		}
+		large.put("small", small);
+		ByteArrayOutputStream file = new ByteArrayOutputStream();
+		NbtIo.write(large, new DataOutputStream(file));
+		CompoundTag read = NbtIo.read(new DataInputStream(new ByteArrayInputStream(file.toByteArray())));
+		assertEquals(large, read);
+		assertEquals(large, large.copy());
+		assertEquals(small.toString(), small.copy().toString());
+		for (CompoundTag compound : List.of(small, small.copy(), (CompoundTag) read.get("small"), large, large.copy())) {
+			assertInstanceOf(SmallMap.class, tags(compound));
+		}
+	}
+
+	/** Some mods hand over a map that keeps an order or never changes, and count on it. */
+	@Test
+	void specialMapsOfCompoundsStay() throws ReflectiveOperationException {
+		Constructor<CompoundTag> constructor = CompoundTag.class.getDeclaredConstructor(Map.class);
+		constructor.setAccessible(true);
+		for (Map<String, Tag> special : List.of(new LinkedHashMap<String, Tag>(), Map.<String, Tag>of())) {
+			assertSame(special, tags(constructor.newInstance(special)));
+		}
+	}
+
+	private static Object tags(CompoundTag compound) throws ReflectiveOperationException {
+		Field tags = CompoundTag.class.getDeclaredField("tags");
+		tags.setAccessible(true);
+		return tags.get(compound);
+	}
+
+	@Test
+	void sectionsWithOneBlockShareTheirParts() throws ReflectiveOperationException {
+		Class<?> data = Class.forName("net.minecraft.world.level.chunk.PalettedContainer$Data");
+		Constructor<?> constructor = data.getDeclaredConstructors()[0];
+		Method storage = data.getDeclaredMethod("storage");
+		constructor.setAccessible(true);
+		storage.setAccessible(true);
+		for (int size : new int[] {64, 4096}) {
+			Object shared = storage.invoke(constructor.newInstance(null, new ZeroBitStorage(size), null));
+			assertEquals(size, ((BitStorage) shared).getSize());
+			assertSame(shared, storage.invoke(constructor.newInstance(null, new ZeroBitStorage(size), null)));
+			BitStorage full = new SimpleBitStorage(4, size);
+			assertSame(full, storage.invoke(constructor.newInstance(null, full, null)));
+		}
+		Class<?> strategy;
+		try {
+			strategy = Class.forName("net.minecraft.world.level.chunk.PalettedContainer$Strategy");
+		} catch (ClassNotFoundException e) {
+			return; // Minecraft 26 shares the other part itself
+		}
+		Method configuration = strategy.getDeclaredMethod("getConfiguration", IdMap.class, int.class);
+		configuration.setAccessible(true);
+		for (String kind : List.of("SECTION_STATES", "SECTION_BIOMES")) {
+			for (int bits : new int[] {0, 2, 5, 9}) {
+				assertSame(configuration.invoke(strategy.getField(kind).get(null), Block.BLOCK_STATE_REGISTRY, bits),
+						configuration.invoke(strategy.getField(kind).get(null), Block.BLOCK_STATE_REGISTRY, bits));
+			}
+		}
+	}
+
+	@Test
+	void identifiersShareTheNameOfTheirMod() throws ReflectiveOperationException {
+		Class<?> identifier;
+		try {
+			identifier = Class.forName("net.minecraft.resources.ResourceLocation");
+		} catch (ClassNotFoundException e) {
+			identifier = Class.forName("net.minecraft.resources.Identifier");
+		}
+		Method parse = identifier.getMethod("tryParse", String.class);
+		Method namespace = identifier.getMethod("getNamespace");
+		Object one = parse.invoke(null, "some_mod:one");
+		Object two = parse.invoke(null, "some_mod:two");
+		assertEquals("some_mod:one some_mod:two", one + " " + two);
+		assertSame(namespace.invoke(one), namespace.invoke(two));
 	}
 
 	@Test
@@ -438,5 +533,22 @@ class InGameTest {
 		Method method = IOWorker.class.getDeclaredMethod("loadAsync", ChunkPos.class);
 		method.setAccessible(true);
 		return (CompletableFuture<?>) method.invoke(worker, pos);
+	}
+
+	@Test
+	void highlightsOfOneBlockAreShared() {
+		assumeTrue(Feature.TIDY_MODS.on());
+		new HighlightHandler() {
+		}.apply(Map.of("north", new ArrayList<>(List.of(1)), "south", new ArrayList<>(List.of(1)), "west", new ArrayList<>(List.of(2))));
+		assertEquals(List.of(1), HighlightHandler.get("north"));
+		assertSame(HighlightHandler.get("north"), HighlightHandler.get("south"));
+		assertEquals(List.of(2), HighlightHandler.get("west"));
+	}
+
+	@Test
+	void theModelListOfPuzzlesLibExpires() {
+		assumeTrue(Feature.TIDY_MODS.on());
+		assertInstanceOf(Leftovers.Expiring.class, ForgeClientEventInvokers.TOP_LEVEL_MODEL_LOCATIONS);
+		assertEquals(Set.of("stone#"), ForgeClientEventInvokers.TOP_LEVEL_MODEL_LOCATIONS.get());
 	}
 }
