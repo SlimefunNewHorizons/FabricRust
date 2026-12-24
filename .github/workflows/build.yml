@@ -114,7 +114,8 @@ jobs:
       - name: Save a thread dump if the game hangs
         run: (sleep 600; for pid in $(pgrep java); do jstack "$pid"; done > run/threads.txt 2>&1) &
       # Starts the real client, creates a world, waits for its chunks and quits. The test mod that does this has no
-      # version for 26.4.1 yet. There Java ends the game after four minutes, and it only has to get to the title screen.
+      # version for 26.4.1 yet. There Java ends the game after four minutes, and it only has to get to the title screen. It also has to be told
+      # to draw without a graphics card.
       - uses: headlesshq/mc-runtime-test@5.1.0
         timeout-minutes: 12
         continue-on-error: ${{ matrix.mc == '26.4.1' }}
@@ -125,7 +126,7 @@ jobs:
           java: ${{ matrix.java }}
           modloader: fabric
           mc-runtime-test: ${{ matrix.mc == '26.4.1' && 'none' || 'fabric' }}
-          headlessmc-command: --jvm "-Djava.awt.headless=true${{ matrix.mc == '26.4.1' && ' -XX:SelfDestructTimer=4' || '' }}"
+          headlessmc-command: --jvm "-Djava.awt.headless=true${{ matrix.mc == '26.4.1' && ' -XX:SelfDestructTimer=4 -Drenderpearl.vulkan.allowcpudevice=true' || '' }}"
       - name: The optimizations were on
         run: grep 'optimizations on, Rust library loaded' run/logs/latest.log
       - name: The game got to the title screen
