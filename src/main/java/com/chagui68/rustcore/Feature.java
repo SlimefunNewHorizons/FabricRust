@@ -41,6 +41,8 @@ public enum Feature {
 			false, List.of("client.ModelBakeryMixin")),
 	TIDY_MODS("Free or share what Puzzles Lib, Resourceful Lib and CIT Resewn keep in memory for nothing.",
 			false, List.of("client.ForgeClientEventInvokersMixin", "client.HighlightHandlerMixin", "client.ItemStackMixin")),
+	MODEL_NAMES("Find the model of a block state by its name without a list of the names of all states.",
+			false, List.of("client.ModelManagerMixin")),
 	MODEL_STATES("Let Continuity read the block state from a model's name, not from a list of all names.",
 			false, List.of("client.ModelWrappingHandlerMixin")),
 	EXPIRE_STRUCTURES("Forget structure templates that nothing has used for five minutes.",

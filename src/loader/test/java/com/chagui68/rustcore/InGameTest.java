@@ -100,8 +100,8 @@ class InGameTest {
 
 	/** Mixin checks a class when it loads. No other test here loads these. */
 	@ParameterizedTest
-	@ValueSource(strings = {"client.resources.language.ClientLanguage", "client.sounds.SoundEngine", "commands.Commands",
-			"world.item.ItemStack", "world.level.chunk.PalettedContainer",
+	@ValueSource(strings = {"client.resources.language.ClientLanguage", "client.resources.model.ModelManager", "client.sounds.SoundEngine",
+			"commands.Commands",			"world.item.ItemStack", "world.level.chunk.PalettedContainer",
 			"world.level.levelgen.structure.templatesystem.StructureTemplate"})
 	void mixinsFit(String target) {
 		assumeTrue(Platform.isClient() || !target.startsWith("client."));
@@ -554,21 +554,39 @@ class InGameTest {
 		assertEquals(Set.of("stone#"), ForgeClientEventInvokers.TOP_LEVEL_MODEL_LOCATIONS.get());
 	}
 
-	@Test
-	void continuityFindsEveryBlockStateWithoutItsList() {
-		assumeTrue(Feature.MODEL_STATES.on());
+	/** Block{minecraft:furnace}[facing=north,lit=false] has the model minecraft:furnace#facing=north,lit=false */
+	private static ImmutableMap<Object, Object> modelNames() {
 		ImmutableMap.Builder<Object, Object> names = ImmutableMap.builder();
-		// Block{minecraft:furnace}[facing=north,lit=false] has the model minecraft:furnace#facing=north,lit=false
 		Block.BLOCK_STATE_REGISTRY.forEach(state ->
 				names.put(state.toString().replace("Block{", "").replaceFirst("}\\[?", "#").replace("]", ""), state));
 		ImmutableMap<Object, Object> all = names.build();
 		assertTrue(all.containsKey("minecraft:furnace#facing=north,lit=false") && all.containsKey("minecraft:stone#"));
+		return all;
+	}
+
+	private static final List<String> OTHER_MODELS = List.of("minecraft:chest#inventory", "minecraft:item_frame#map=true",
+			"minecraft:furnace#facing=north", "minecraft:furnace#facing=up,lit=false", "nobody:nothing#", "minecraft:furnace");
+
+	/** Versions whose models have no such names do not have the class. */
+	@Test
+	void namesTellTheirBlockState() throws ReflectiveOperationException {
+		assumeTrue(Feature.MODEL_NAMES.on());
+		Method find = Class.forName("com.chagui68.rustcore.StateNames").getMethod("find", Object.class);
+		for (Map.Entry<Object, Object> model : modelNames().entrySet()) {
+			assertSame(model.getValue(), find.invoke(null, model.getKey()));
+		}
+		for (String other : OTHER_MODELS) {
+			assertNull(find.invoke(null, other), other);
+		}
+	}
+
+	@Test
+	void continuityFindsEveryBlockStateWithoutItsList() {
+		assumeTrue(Feature.MODEL_STATES.on());
+		ImmutableMap<Object, Object> all = modelNames();
 		ModelWrappingHandler handler = new ModelWrappingHandler(all);
 		all.forEach((name, state) -> assertSame(state, handler.wrap(name)));
 		assertEquals(0, handler.listed());
-		for (String other : List.of("minecraft:chest#inventory", "minecraft:item_frame#map=true", "minecraft:furnace#facing=north",
-				"minecraft:furnace#facing=up,lit=false", "nobody:nothing#", "minecraft:furnace")) {
-			assertNull(handler.wrap(other), other);
-		}
+		OTHER_MODELS.forEach(other -> assertNull(handler.wrap(other), other));
 	}
 }
