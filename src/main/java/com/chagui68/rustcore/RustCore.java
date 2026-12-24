@@ -20,8 +20,9 @@ public final class RustCore {
 			Heap.letItShrink();
 		}
 		slimLoader();
-		Platform.LOG.info("{} of {} optimizations on, Rust library {}", Stream.of(Feature.values()).filter(Feature::on).count(),
-				Feature.values().length, Native.ACTIVE ? "loaded" : "not loaded");
+		List<String> off = Stream.of(Feature.values()).filter(f -> !f.on()).map(f -> f.key() + " (" + f.offReason + ")").toList();
+		Platform.LOG.info("{} of {} optimizations on, Rust library {}. Off: {}", Feature.values().length - off.size(),
+				Feature.values().length, Native.ACTIVE ? "loaded" : "not loaded", off.isEmpty() ? "none" : String.join(", ", off));
 	}
 
 	/** Helps the game to start with less memory, and runs again for every world, when all mods have loaded. */

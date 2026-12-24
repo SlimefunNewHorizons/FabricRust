@@ -55,7 +55,8 @@ public enum Feature {
 				: !Platform.isClient() && mixins.stream().allMatch(name -> name.startsWith("client.")) && !mixins.isEmpty() ? "client only"
 				: needsNative && !Native.ACTIVE ? "needs the Rust library"
 				: name().equals("SHRINK_HEAP") && !Heap.canShrink() ? "not needed without G1"
-				: name().equals("EXPIRE_SHADERS") && Feature.class.getResource("/io/github/douira/glsl_transformer/ast/data/TypedTreeCache.class") == null
+				// Asks the class loader, because on Forge a class only finds what is in its own mod.
+				: name().equals("EXPIRE_SHADERS") && Feature.class.getClassLoader().getResource("io/github/douira/glsl_transformer/ast/data/TypedTreeCache.class") == null
 						? "not needed without Iris or Oculus"
 				: name().equals("SLIM_LOADER") && !Platform.LOADER_KEEPS_COPIES ? "not needed on this loader"
 				: List.of(coveredBy).stream().filter(Platform::hasMod).findFirst().map(id -> "left to " + id).orElse(null);
