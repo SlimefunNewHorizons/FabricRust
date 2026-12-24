@@ -2,7 +2,7 @@
 // Es el script de los demas repos de Slimefun: New Horizons, adaptado a este mod:
 //   - Enlaza Ko-fi y no enlaza Discord.
 //   - Declara el contenido hecho con IA (norma 6.1 de Modrinth).
-//   - No sube icono ni galeria: la norma 6.2 no admite ahi imagenes hechas con IA.
+//   - El icono es el logo del README, y no sube galeria.
 //   - Cualquier error detiene la publicacion.
 
 import { appendFileSync, readFileSync } from 'fs';
@@ -20,15 +20,15 @@ if (!TOKEN) {
 
 /** La respuesta en JSON, o null si no hay nada en esa direccion. */
 async function pedir(metodo, url, cuerpo) {
-  const esFormulario = cuerpo instanceof FormData;
+  const esJson = cuerpo && !(cuerpo instanceof FormData || cuerpo instanceof Blob);
   const r = await fetch(url, {
     method: metodo,
     headers: {
       Authorization: TOKEN,
       'User-Agent': 'SlimefunNewHorizons/publicador',
-      ...(cuerpo && !esFormulario ? { 'Content-Type': 'application/json' } : {}),
+      ...(esJson ? { 'Content-Type': 'application/json' } : {}),
     },
-    body: esFormulario ? cuerpo : cuerpo && JSON.stringify(cuerpo),
+    body: esJson ? JSON.stringify(cuerpo) : cuerpo,
   });
   if (metodo === 'GET' && r.status === 404) return null;
   if (!r.ok) {
@@ -39,11 +39,12 @@ async function pedir(metodo, url, cuerpo) {
   return texto ? JSON.parse(texto) : null;
 }
 
+const readme = readFileSync('README.md', 'utf8');
+
 const ficha = {
   title: process.env.PROJECT_NAME,
   description: process.env.PROJECT_SUMMARY,
-  // El logo del README tampoco va en la descripcion (norma 6.2).
-  body: readFileSync('README.md', 'utf8').replace(/^<img .*\n+/gm, ''),
+  body: readme.replace(/^<img .*\n+/gm, ''), // sin el logo, que ya es el icono
   categories: ['optimization'],
   client_side: 'optional',
   server_side: 'optional',
@@ -76,6 +77,13 @@ if (proyecto) {
 if (proyecto.organization !== organizacion.id) {
   await pedir('POST', `${V3}/organization/${organizacion.id}/projects`, { project_id: proyecto.id });
   console.log(`Proyecto trasladado a la organizacion ${organizacion.slug}.`);
+}
+
+// Si el proyecto ya tiene icono, se respeta.
+if (!proyecto.icon_url) {
+  const logo = readFileSync(readme.match(/^<img src="([^"]+)"/m)[1]);
+  await pedir('PATCH', `${V2}/project/${proyecto.id}/icon?ext=png`, new Blob([logo], { type: 'image/png' }));
+  console.log('Icono subido.');
 }
 
 await pedir('PATCH', `${V3}/project/${proyecto.id}/disclosures`, {
