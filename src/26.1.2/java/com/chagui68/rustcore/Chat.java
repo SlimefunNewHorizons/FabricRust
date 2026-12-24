@@ -1,8 +1,8 @@
 package com.chagui68.rustcore;
 
 import net.minecraft.commands.CommandSourceStack;
-import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.permissions.Permissions;
 
 /** Chat and permissions, which Mojang changes often. */
 final class Chat {
@@ -14,6 +14,6 @@ final class Chat {
 	}
 
 	static boolean isOperator(CommandSourceStack source) {
-		return Commands.LEVEL_GAMEMASTERS.check(source.permissions());
+		return source.permissions().hasPermission(Permissions.COMMANDS_GAMEMASTER);
 	}
 }

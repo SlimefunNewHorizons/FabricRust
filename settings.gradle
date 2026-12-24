@@ -16,7 +16,7 @@ pluginManagement {
 rootProject.name = 'fabricrust'
 
 // One subproject per Minecraft version. -Pmc=1.20.1,26.3 builds only those.
-def all = ['1.18.2', '1.19.2', '1.20.1', '1.21.1', '1.21.4', '26.1.2', '26.3']
+def all = ['1.18.2', '1.19.2', '1.20.1', '1.21.1', '1.21.4', '26.1.2', '26.3', '26.4.1']
 def wanted = providers.gradleProperty('mc').map { it.split(',') as List }.getOrElse(all)
 wanted.each { v ->
 	include v
