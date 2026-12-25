@@ -23,6 +23,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.IOException;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -77,6 +78,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
+import shcm.shsupercm.fabric.citresewn.cit.CITCache;
 import sun.misc.Unsafe;
 
 /** Runs inside Fabric Loader, so these are the real game classes with the mixins applied. */
@@ -554,6 +560,17 @@ class InGameTest {
 		assumeTrue(Feature.TIDY_MODS.on());
 		assertInstanceOf(Leftovers.Expiring.class, ForgeClientEventInvokers.TOP_LEVEL_MODEL_LOCATIONS);
 		assertEquals(Set.of("stone#"), ForgeClientEventInvokers.TOP_LEVEL_MODEL_LOCATIONS.get());
+	}
+
+	@Test
+	void itemsMakeTheCachesOfCitResewnLater() throws IOException {
+		ClassNode item = new ClassNode();
+		new ClassReader(CITCache.Item.class.getResourceAsStream("CITCache$Item.class")).accept(item, 0);
+		new MixinPlugin().postApply("", item, "com.chagui68.rustcore.mixin.client.ItemStackMixin", null);
+		for (MethodNode method : item.methods) {
+			boolean makes = Arrays.stream(method.instructions.toArray()).anyMatch(code -> code.getOpcode() == Opcodes.NEW);
+			assertEquals(method.name.equals("cache"), makes, method.name);
+		}
 	}
 
 	@Test

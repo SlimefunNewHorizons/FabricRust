@@ -44,5 +44,9 @@ public final class MixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public void postApply(String target, ClassNode node, String mixin, IMixinInfo info) {
+		if (mixin.endsWith(".client.ItemStackMixin")) {
+			// CIT Resewn for Fabric adds eight objects to every item. Only the few items on the screen need them.
+			LazyFields.apply(node, "Lshcm/shsupercm/fabric/citresewn/cit/CITCache");
+		}
 	}
 }
