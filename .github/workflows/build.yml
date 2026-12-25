@@ -10,20 +10,38 @@ on:
 
 jobs:
   # GitHub has few macOS machines and a job can wait for one until it fails. While the Rust code stays the same,
-  # any machine can fetch the library that a Mac built before.
+  # any machine can fetch the library that a Mac built before: from the cache or, when GitHub deleted that to make
+  # room, from the last green build. After a change of only the build commands for macOS, delete the cache by hand.
   cached:
     name: Look for the macOS library
     runs-on: ubuntu-latest
     outputs:
-      macos: ${{ steps.macos.outputs.cache-hit }}
+      macos: ${{ steps.macos.outputs.cache-hit == 'true' || steps.earlier.outputs.found == 'true' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # to compare with the last green build
       - uses: actions/cache/restore@v5
         id: macos
         with:
           path: natives
           key: natives-macos-latest-${{ hashFiles('rust/**', '.github/workflows/build.yml') }}
           lookup-only: true
+      - id: earlier
+        if: steps.macos.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          read -r run commit < <(gh run list -w Build -b main -s success -L 1 --json databaseId,headSha --jq '.[0] | "\(.databaseId) \(.headSha)"')
+          if git diff --quiet "$commit" HEAD -- rust; then
+            gh run download "$run" -n natives-macos-latest -D natives
+            echo found=true >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache/save@v5
+        if: steps.earlier.outputs.found == 'true'
+        with:
+          path: natives
+          key: natives-macos-latest-${{ hashFiles('rust/**', '.github/workflows/build.yml') }}
 
   natives:
     name: Rust library (${{ matrix.os }})

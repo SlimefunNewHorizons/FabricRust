@@ -41,6 +41,7 @@ on:
         type: string
 
 permissions:
+  actions: read # build.yml busca la biblioteca de macOS en la ultima compilacion
   contents: read
 
 concurrency:
