@@ -18,6 +18,8 @@ import com.mojang.brigadier.tree.CommandNode;
 import com.mojang.serialization.Dynamic;
 import com.teamresourceful.resourcefullib.client.highlights.HighlightHandler;
 import com.google.common.collect.ImmutableMap;
+import dev.latvian.mods.kubejs.recipe.RecipeEventJS;
+import dev.latvian.mods.kubejs.recipe.RecipesEventJS;
 import fuzs.puzzleslib.impl.client.event.ForgeClientEventInvokers;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -35,6 +37,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -67,6 +70,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.DataLayer;
 import net.minecraft.world.level.chunk.ProtoChunk;
@@ -341,13 +345,10 @@ class InGameTest {
 	@Test
 	void chunksForgetTheirNoiseAfterTheCarvers() throws ReflectiveOperationException {
 		assumeTrue(Feature.FREE_NOISE.on());
-		Field unsafeField = Unsafe.class.getDeclaredField("theUnsafe");
-		unsafeField.setAccessible(true);
-		Unsafe unsafe = (Unsafe) unsafeField.get(null);
-		Object chunk = unsafe.allocateInstance(ProtoChunk.class);
+		Object chunk = allocate(ProtoChunk.class);
 		Field noise = ChunkAccess.class.getDeclaredField("noiseChunk");
 		noise.setAccessible(true);
-		noise.set(chunk, unsafe.allocateInstance(noise.getType()));
+		noise.set(chunk, allocate(noise.getType()));
 		Method setStatus = Stream.of(ProtoChunk.class.getMethods())
 				.filter(method -> method.getName().matches("set(Persisted)?Status")).findFirst().orElseThrow();
 		for (String status : List.of("BIOMES", "NOISE", "SURFACE", "CARVERS")) {
@@ -573,6 +574,23 @@ class InGameTest {
 		}
 	}
 
+	/** A script that changes the result of a recipe keeps the event of KubeJS for as long as the world is open. */
+	@Test
+	void recipeEventsOfKubeJsForgetTheirRecipes() {
+		assumeTrue(Feature.TIDY_MODS.on());
+		Map<Object, Object> result = new HashMap<>();
+		RecipeEventJS old = new RecipeEventJS();
+		old.post(null, result);
+		assertEquals(Map.of("stick", "changed", "torch", "added"), result);
+		assertEquals(List.of(List.of(), List.of(), Set.of("shaped")), old.kept());
+
+		result.clear();
+		RecipesEventJS event = new RecipesEventJS();
+		event.post(null, result);
+		assertEquals(Map.of("stick", "changed", "torch", "added"), result);
+		assertEquals(List.of(Map.of(), List.of(), Map.of(), Set.of("shaped")), event.kept());
+	}
+
 	@Test
 	void statesOfWorldEditShareWhatTheyKnow() {
 		var block = com.sk89q.worldedit.world.block.BlockState.generateStateMap();
@@ -601,6 +619,52 @@ class InGameTest {
 
 	private static final List<String> OTHER_MODELS = List.of("minecraft:chest#inventory", "minecraft:item_frame#map=true",
 			"minecraft:furnace#facing=north", "minecraft:furnace#facing=up,lit=false", "nobody:nothing#", "minecraft:furnace");
+
+	private static Object allocate(Class<?> type) throws ReflectiveOperationException {
+		Field unsafe = Unsafe.class.getDeclaredField("theUnsafe");
+		unsafe.setAccessible(true);
+		return ((Unsafe) unsafe.get(null)).allocateInstance(type);
+	}
+
+	private static Field field(Class<?> owner, String name) throws ReflectiveOperationException {
+		Field field = owner.getDeclaredField(name);
+		field.setAccessible(true);
+		return field;
+	}
+
+	/** Balm and Porting Lib, which is part of Create, keep the model loader. Nothing of ours may keep it too. */
+	@Test
+	void aKeptModelLoaderForgetsWhatOnlyLoadingNeeded() throws ReflectiveOperationException {
+		assumeTrue(Feature.SLIM_MODELS.on());
+		Class<?> loaderType = Class.forName("net.minecraft.client.resources.model.ModelBakery");
+		Class<?> managerType = Class.forName("net.minecraft.client.resources.model.ModelManager");
+		Object furnace = Class.forName("net.minecraft.client.renderer.block.BlockModelShaper")
+				.getMethod("stateToModelLocation", BlockState.class).invoke(null, Blocks.FURNACE.defaultBlockState());
+		Object loader = allocate(loaderType);
+		for (String map : List.of("bakedCache", "topLevelModels", "unbakedCache", "bakedTopLevelModels")) {
+			field(loaderType, map).set(loader, new HashMap<>(Map.of(furnace, "furnace", "item/stick", "stick")));
+		}
+		Object manager = allocate(managerType);
+		field(managerType, "bakedRegistry").set(manager, field(loaderType, "bakedTopLevelModels").get(loader));
+		loaderType.getMethod("getModelGroups").invoke(loader);
+		Method end = Stream.of(managerType.getDeclaredMethods()).filter(method -> method.getName().endsWith("rustcore$dropNames")).findFirst().orElseThrow();
+		end.setAccessible(true);
+		end.invoke(manager, (Object) null);
+
+		assertEquals(Map.of(), field(loaderType, "bakedCache").get(loader));
+		assertEquals(Map.of(), field(loaderType, "topLevelModels").get(loader));
+		assertSame(field(managerType, "bakedRegistry").get(manager), field(loaderType, "bakedTopLevelModels").get(loader));
+		Map<?, ?> models = assertInstanceOf(NamelessMap.class, field(loaderType, "unbakedCache").get(loader));
+		assertEquals("furnace", models.get(furnace));
+		assertEquals("stick", models.get("item/stick"));
+
+		WeakReference<Object> left = new WeakReference<>(loader);
+		loader = null;
+		for (int i = 0; i < 10 && left.get() != null; i++) {
+			System.gc();
+		}
+		assertNull(left.get(), "still in memory without the other mods");
+	}
 
 	/** Versions whose models have no such names do not have the class. */
 	@Test

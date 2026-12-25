@@ -108,9 +108,10 @@ class HeapTest {
 		for (int phase = 0; phase < 5; phase++) {
 			System.gc();
 			long end = System.nanoTime() + new int[] {3, 3, 3, 4, 6}[phase] * 1_000_000_000L;
-			while (System.nanoTime() < end) {
-				garbage = new byte[phase == 2 ? 1_500_000 : 100];
+			for (long last = System.nanoTime(), now; last < end; last = now) {
 				Thread.sleep(10);
+				now = System.nanoTime();
+				garbage = new byte[phase == 2 ? (int) Math.min((now - last) / 10, 20_000_000) : 100]; // a busy computer sleeps longer
 			}
 			System.out.println(Long.parseLong(ManagementFactory.getPlatformMXBean(HotSpotDiagnosticMXBean.class)
 					.getVMOption("SoftMaxHeapSize").getValue()) >> 20);

@@ -3,7 +3,9 @@ package com.chagui68.rustcore;
 import com.google.common.base.Supplier;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +41,25 @@ public final class Leftovers {
 			((Map<Object, Object>) field.get(null)).replaceAll((key, value) -> seen.computeIfAbsent(value, first -> first));
 		} catch (ReflectiveOperationException | RuntimeException e) {
 			Platform.LOG.warn("Cannot share the equal values of {}", owner, e);
+		}
+	}
+
+	/** Empties the lists and maps with these names. A version of the mod without them loses only the saving. */
+	public static void empty(Object owner, String... names) {
+		for (Field field : owner.getClass().getDeclaredFields()) {
+			if (!List.of(names).contains(field.getName())) {
+				continue;
+			}
+			try {
+				field.setAccessible(true);
+				if (field.get(owner) instanceof Map<?, ?> map) {
+					map.clear();
+				} else if (field.get(owner) instanceof Collection<?> list) {
+					list.clear();
+				}
+			} catch (ReflectiveOperationException | RuntimeException e) {
+				Platform.LOG.warn("Cannot empty {} of {}", field.getName(), owner.getClass().getName(), e);
+			}
 		}
 	}
 

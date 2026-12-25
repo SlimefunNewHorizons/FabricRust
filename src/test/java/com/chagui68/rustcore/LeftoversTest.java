@@ -31,6 +31,23 @@ class LeftoversTest {
 		Leftovers.shareEqual("no.such.Mod", "STATES");
 	}
 
+	private static final class Event {
+		private final List<Integer> recipes = new ArrayList<>(List.of(1, 2));
+		private final Map<Integer, Integer> ids = new HashMap<>(Map.of(1, 2));
+		private final List<Integer> fixed = List.of(1);
+		private final List<Integer> functions = new ArrayList<>(List.of(3));
+	}
+
+	@Test
+	void onlyTheNamedListsAreEmptied() {
+		Event event = new Event();
+		Leftovers.empty(event, "fixed", "recipes", "ids", "renamed");
+		assertEquals(List.of(), event.recipes);
+		assertEquals(Map.of(), event.ids);
+		assertEquals(List.of(1), event.fixed, "a list that refuses is not worth a crash");
+		assertEquals(List.of(3), event.functions);
+	}
+
 	@Test
 	void aForgottenListIsMadeAgain() {
 		AtomicInteger made = new AtomicInteger();

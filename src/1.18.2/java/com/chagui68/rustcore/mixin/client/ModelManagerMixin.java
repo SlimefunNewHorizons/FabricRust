@@ -19,5 +19,6 @@ abstract class ModelManagerMixin {
 	private void rustcore$dropNames(CallbackInfo info) {
 		bakedRegistry = StateNames.drop(bakedRegistry);
 		StateNames.loader.accept(bakedRegistry);
+		StateNames.loader = StateNames.NONE; // or it would stay in memory because of us
 	}
 }

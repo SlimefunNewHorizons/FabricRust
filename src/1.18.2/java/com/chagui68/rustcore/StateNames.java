@@ -11,8 +11,9 @@ import net.minecraft.world.level.block.state.properties.Property;
 
 /** The names that the game gives the models of block states, such as minecraft:furnace#facing=north,lit=false. */
 public final class StateNames {
-	/** Forge keeps its model loader, which has the same map of models as the game. */
-	public static Consumer<Map<Object, Object>> loader = models -> { };
+	public static final Consumer<Map<Object, Object>> NONE = models -> { };
+	/** Forge and some mods keep the model loader, which has the same map of models as the game. */
+	public static Consumer<Map<Object, Object>> loader = NONE;
 
 	private StateNames() {
 	}
